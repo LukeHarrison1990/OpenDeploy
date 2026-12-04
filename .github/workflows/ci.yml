@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore OpenDeploy.slnx
+
+      - name: Build
+        run: dotnet build OpenDeploy.slnx --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test OpenDeploy.slnx --configuration Release --no-build --logger trx --results-directory TestResults
+
+      - name: Publish command-line tool
+        run: >
+          dotnet publish src/OpenDeploy.Cli/OpenDeploy.Cli.csproj --configuration Release
+          --runtime win-x64 --self-contained -p:PublishSingleFile=true --output artifacts/cli
+
+      - name: Upload opendeploy.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: opendeploy-cli-win-x64
+          path: artifacts/cli/opendeploy.exe
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults

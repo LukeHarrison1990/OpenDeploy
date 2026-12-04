@@ -1,0 +1,263 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="OpenDeploy Console" Width="1280" Height="800" MinWidth="960" MinHeight="560"
+        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13"
+        Background="#F2F4F7" Foreground="#1D2732">
+    <Window.Resources>
+        <!--STYLES-->
+    </Window.Resources>
+
+    <DockPanel>
+        <!-- Sidebar -->
+        <Border DockPanel.Dock="Left" Width="220" Background="{StaticResource Sidebar}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="20,18,16,22" Orientation="Horizontal">
+                    <Border Width="34" Height="34" CornerRadius="8" Background="{StaticResource Accent}">
+                        <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="White"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="OpenDeploy" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock Text="Console" Foreground="#8FA0B2" FontSize="12"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom" Margin="20,0,16,16">
+                    <TextBlock x:Name="RunAsText" Foreground="#8FA0B2" FontSize="11" TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel>
+                    <RadioButton x:Name="NavPackages" GroupName="Nav" Style="{StaticResource Nav}" Tag="&#xE7B8;" Content="Packages" IsChecked="True"/>
+                    <RadioButton x:Name="NavLibrary" GroupName="Nav" Style="{StaticResource Nav}" Tag="&#xE8F1;" Content="Package Library"/>
+                    <RadioButton x:Name="NavDeployments" GroupName="Nav" Style="{StaticResource Nav}" Tag="&#xE81C;" Content="Deployments"/>
+                    <Border x:Name="RunningBadge" Margin="52,4,16,0" Background="#2B6CB0" CornerRadius="9" Padding="8,2"
+                            HorizontalAlignment="Left" Visibility="Collapsed">
+                        <TextBlock x:Name="RunningBadgeText" Foreground="White" FontSize="11"/>
+                    </Border>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Toolbar -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <StackPanel Orientation="Horizontal" Margin="10,6">
+                <Button x:Name="TbDeploy" Style="{StaticResource Tool}" Tag="&#xE724;" Content="Deploy" ToolTip="Deploy the selected package (Ctrl+D)"/>
+                <Rectangle Width="1" Fill="{StaticResource Line}" Margin="6,6"/>
+                <Button x:Name="TbNew" Style="{StaticResource Tool}" Tag="&#xE710;" Content="New" ToolTip="New package (Ctrl+N)"/>
+                <Button x:Name="TbEdit" Style="{StaticResource Tool}" Tag="&#xE70F;" Content="Edit" ToolTip="Edit the selected package"/>
+                <Button x:Name="TbDuplicate" Style="{StaticResource Tool}" Tag="&#xE8C8;" Content="Duplicate" ToolTip="Copy the selected package"/>
+                <Button x:Name="TbDelete" Style="{StaticResource Tool}" Tag="&#xE74D;" Content="Delete" ToolTip="Delete the selected package"/>
+                <Rectangle Width="1" Fill="{StaticResource Line}" Margin="6,6"/>
+                <Button x:Name="TbRefresh" Style="{StaticResource Tool}" Tag="&#xE72C;" Content="Refresh" ToolTip="Reload everything (F5)"/>
+                <Button x:Name="TbFolder" Style="{StaticResource Tool}" Tag="&#xE838;" Content="Data folder" ToolTip="Open the folder where packages and history are kept"/>
+                <Button x:Name="TbHelp" Style="{StaticResource Tool}" Tag="&#xE897;" Content="Help" ToolTip="Open the README"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Status bar -->
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="12,5">
+            <DockPanel>
+                <TextBlock x:Name="RootText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}"/>
+                <TextBlock x:Name="StatusText" Text="Ready" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+        </Border>
+
+        <!-- Views -->
+        <Grid Margin="16,14,16,12">
+
+            <!-- PACKAGES -->
+            <Grid x:Name="ViewPackages">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel Margin="0,0,0,10">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Muted}" Margin="0,0,6,0"/>
+                        <TextBox x:Name="PkgFilter" Width="220" ToolTip="Filter by name, source or description"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Packages" Style="{StaticResource H1}"/>
+                        <TextBlock Text="Double-click a package to edit it. Right-click for more options." Style="{StaticResource MutedText}"/>
+                    </StackPanel>
+                </DockPanel>
+                <DataGrid x:Name="PackagesGrid" Grid.Row="1">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
+                        <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="130"/>
+                        <DataGridTextColumn Header="Steps" Binding="{Binding Steps}" Width="60"/>
+                        <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="190"/>
+                        <DataGridTextColumn Header="Updated" Binding="{Binding Updated}" Width="100"/>
+                        <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="3*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,10,0,0" Height="190">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*"/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="2*"/>
+                        </Grid.ColumnDefinitions>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" x:Name="PkgPreviewTitle" Text="Steps" Style="{StaticResource H2}"/>
+                            <ListBox x:Name="PkgPreviewSteps" BorderThickness="0"/>
+                        </DockPanel>
+                        <DockPanel Grid.Column="2">
+                            <TextBlock DockPanel.Dock="Top" Text="Package conditions" Style="{StaticResource H2}"/>
+                            <ListBox x:Name="PkgPreviewConds" BorderThickness="0"/>
+                        </DockPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- LIBRARY -->
+            <Grid x:Name="ViewLibrary" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel Margin="0,0,0,10">
+                    <TextBlock Text="Package Library" Style="{StaticResource H1}"/>
+                    <TextBlock Style="{StaticResource MutedText}"
+                               Text="Ready-made packages from the WinGet community repository. Installers are downloaded from the vendor and checked against their published SHA256 hash."/>
+                </StackPanel>
+                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="10" Margin="0,0,0,10">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <TextBlock Text="Architecture" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="12,0,6,0"/>
+                            <ComboBox x:Name="LibArch" Width="80" SelectedIndex="0">
+                                <ComboBoxItem Content="x64"/>
+                                <ComboBoxItem Content="x86"/>
+                                <ComboBoxItem Content="arm64"/>
+                            </ComboBox>
+                            <TextBlock Text="Prefer" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="12,0,6,0"/>
+                            <ComboBox x:Name="LibType" Width="80" SelectedIndex="0">
+                                <ComboBoxItem Content="MSI"/>
+                                <ComboBoxItem Content="EXE"/>
+                            </ComboBox>
+                            <CheckBox x:Name="LibVersionCheck" Content="Skip if already up to date" IsChecked="True" Margin="12,0,12,0"
+                                      ToolTip="Adds a condition so machines that already have this version (or newer) are skipped"/>
+                            <Button x:Name="LibImport" Style="{StaticResource Primary}" Content="Import selected"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="LibSearch" Width="260" ToolTip="Search WinGet by name or ID"/>
+                            <Button x:Name="LibSearchBtn" Content="Search" Margin="6,0,6,0"/>
+                            <Button x:Name="LibPopular" Content="Popular"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <DataGrid x:Name="LibraryGrid" Grid.Row="2" SelectionMode="Extended">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
+                        <DataGridTextColumn Header="WinGet ID" Binding="{Binding Id}" Width="2*"/>
+                        <DataGridTextColumn Header="Category / version" Binding="{Binding Info}" Width="*"/>
+                        <DataGridTextColumn Header="In your packages" Binding="{Binding Imported}" Width="130" ElementStyle="{StaticResource StatusText}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,10,0,0" Height="210">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="UpdCheck" Content="Check for updates"/>
+                                <Button x:Name="UpdSelected" Content="Update selected"/>
+                                <Button x:Name="UpdAll" Style="{StaticResource Primary}" Content="Update all" Margin="0"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="Updates for your library packages" Style="{StaticResource H2}" Margin="0"/>
+                                <TextBlock Style="{StaticResource MutedText}" Text="Updating replaces the installer and its version check; your own extra steps are kept."/>
+                            </StackPanel>
+                        </DockPanel>
+                        <DataGrid x:Name="UpdatesGrid" SelectionMode="Extended">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Package" Binding="{Binding Name}" Width="2*"/>
+                                <DataGridTextColumn Header="WinGet ID" Binding="{Binding WinGetId}" Width="2*"/>
+                                <DataGridTextColumn Header="Yours" Binding="{Binding Current}" Width="*"/>
+                                <DataGridTextColumn Header="Latest" Binding="{Binding Latest}" Width="*"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding State}" Width="140" ElementStyle="{StaticResource StatusText}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <!-- DEPLOYMENTS -->
+            <Grid x:Name="ViewDeployments" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="2*" MinHeight="120"/>
+                    <RowDefinition Height="8"/>
+                    <RowDefinition Height="3*" MinHeight="160"/>
+                </Grid.RowDefinitions>
+                <DockPanel Margin="0,0,0,10">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="DepRedeploy" Content="Redeploy to failed / offline"/>
+                        <Button x:Name="DepCancel" Content="Cancel deployment"/>
+                        <Button x:Name="DepOpenHistory" Content="History folder" Margin="0"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Deployments" Style="{StaticResource H1}"/>
+                        <TextBlock Text="Select a deployment to see each computer, then a computer to see each step and its output." Style="{StaticResource MutedText}"/>
+                    </StackPanel>
+                </DockPanel>
+                <DataGrid x:Name="DeploymentsGrid" Grid.Row="1">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Status" Binding="{Binding State}" Width="100" ElementStyle="{StaticResource StatusText}"/>
+                        <DataGridTextColumn Header="Started" Binding="{Binding StartedText}" Width="140"/>
+                        <DataGridTextColumn Header="Package" Binding="{Binding Package}" Width="2*"/>
+                        <DataGridTextColumn Header="Version" Binding="{Binding PackageVersion}" Width="*"/>
+                        <DataGridTextColumn Header="Computers" Binding="{Binding Targets}" Width="85"/>
+                        <DataGridTextColumn Header="Done" Binding="{Binding DoneText}" Width="70"/>
+                        <DataGridTextColumn Header="Success" Binding="{Binding Success}" Width="70"/>
+                        <DataGridTextColumn Header="Failed" Binding="{Binding Failed}" Width="65"/>
+                        <DataGridTextColumn Header="Offline" Binding="{Binding Offline}" Width="65"/>
+                        <DataGridTextColumn Header="Run by" Binding="{Binding RunBy}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <GridSplitter Grid.Row="2" HorizontalAlignment="Stretch" Background="Transparent"/>
+                <Grid Grid.Row="3">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="5*"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="6*"/>
+                    </Grid.ColumnDefinitions>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" x:Name="TargetsTitle" Text="Computers" Style="{StaticResource H2}"/>
+                        <DataGrid x:Name="TargetsGrid">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Computer" Binding="{Binding Computer}" Width="2*"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90" ElementStyle="{StaticResource StatusText}"/>
+                                <DataGridTextColumn Header="Restart?" Binding="{Binding RebootText}" Width="70"/>
+                                <DataGridTextColumn Header="Time" Binding="{Binding DurationText}" Width="65"/>
+                                <DataGridTextColumn Header="Detail" Binding="{Binding Message}" Width="3*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
+                    <Grid Grid.Column="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="8"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Name="StepsTitle" Text="Steps" Style="{StaticResource H2}"/>
+                        <DataGrid x:Name="StepsGrid" Grid.Row="1">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="#" Binding="{Binding No}" Width="34"/>
+                                <DataGridTextColumn Header="Step" Binding="{Binding Name}" Width="2*"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="85"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="80" ElementStyle="{StaticResource StatusText}"/>
+                                <DataGridTextColumn Header="Exit" Binding="{Binding ExitCode}" Width="60"/>
+                                <DataGridTextColumn Header="Secs" Binding="{Binding DurationSeconds}" Width="55"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <GridSplitter Grid.Row="2" HorizontalAlignment="Stretch" Background="Transparent"/>
+                        <TextBox x:Name="StepOutput" Grid.Row="3" Style="{StaticResource Code}" IsReadOnly="True" Background="#FAFBFC"
+                                 TextWrapping="Wrap" FontSize="12"/>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Grid>
+    </DockPanel>
+</Window>

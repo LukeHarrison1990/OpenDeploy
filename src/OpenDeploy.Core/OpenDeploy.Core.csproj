@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>OpenDeploy.Core</RootNamespace>
+    <Description>OpenDeploy core: package format, validation and the WinGet-based package library.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Library\popular.json" LogicalName="OpenDeploy.Core.Library.popular.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenDeploy.Core.Tests" />
+  </ItemGroup>
+</Project>

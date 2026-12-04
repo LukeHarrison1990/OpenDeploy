@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OpenDeploy.Cli/OpenDeploy.Cli.csproj" />
+    <Project Path="src/OpenDeploy.Core/OpenDeploy.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OpenDeploy.Core.Tests/OpenDeploy.Core.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,53 @@
+using OpenDeploy.Core.Yaml;
+
+namespace OpenDeploy.Core.Library;
+
+/// <summary>A package version read from the WinGet community repository.</summary>
+public sealed record WinGetPackage(
+    string Id,
+    string Version,
+    string Name,
+    string? Publisher,
+    string? Description,
+    YamlMap InstallerManifest);
+
+/// <summary>
+/// One installer from a WinGet manifest, with the manifest's top-level defaults
+/// (installer type, scope, switches, ...) already merged in.
+/// </summary>
+public sealed class WinGetInstaller(YamlMap fields)
+{
+    public YamlMap Fields { get; } = fields;
+
+    public string Architecture => (Fields.GetString("Architecture") ?? string.Empty).ToLowerInvariant();
+    public string InstallerType => (Fields.GetString("InstallerType") ?? string.Empty).ToLowerInvariant();
+    public string Scope => (Fields.GetString("Scope") ?? string.Empty).ToLowerInvariant();
+    public string? Locale => Fields.GetString("InstallerLocale");
+    public string? Url => Fields.GetString("InstallerUrl");
+    public string? Sha256 => Fields.GetString("InstallerSha256");
+    public string? MinimumOSVersion => Fields.GetString("MinimumOSVersion");
+    public IReadOnlyList<string> Platforms => Fields.GetStringList("Platform");
+
+    public YamlMap Switches => Fields.GetMap("InstallerSwitches") ?? new YamlMap();
+    public string? SilentSwitch => Switches.GetString("Silent");
+    public string? CustomSwitch => Switches.GetString("Custom");
+
+    public IEnumerable<long> InstallerSuccessCodes => Fields.GetStringList("InstallerSuccessCodes")
+        .Select(s => long.TryParse(s, out var v) ? (long?)v : null).Where(v => v is not null).Select(v => v!.Value);
+
+    public IEnumerable<(long Code, string? Response)> ExpectedReturnCodes => Fields.GetMaps("ExpectedReturnCodes")
+        .Select(m => (Code: m.GetLong("InstallerReturnCode"), Response: m.GetString("ReturnResponse")))
+        .Where(e => e.Code is not null)
+        .Select(e => (e.Code!.Value, e.Response));
+
+    /// <summary>What the app registers in Programs and Features, when the manifest says.</summary>
+    public string? DisplayName => Fields.GetMaps("AppsAndFeaturesEntries").Select(m => m.GetString("DisplayName")).FirstOrDefault(n => n is not null);
+    public string? DisplayVersion => Fields.GetMaps("AppsAndFeaturesEntries").Select(m => m.GetString("DisplayVersion")).FirstOrDefault(n => n is not null);
+
+    public bool IsMsi => InstallerType is "msi" or "wix";
+}
+
+/// <summary>Which installer to pick when a package offers several.</summary>
+public sealed record InstallerPreferences(string Architecture = "x64", string PreferType = "msi", string Locale = "en-US");
+
+public sealed class NoSuitableInstallerException(string message) : Exception(message);

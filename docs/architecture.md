@@ -1,0 +1,55 @@
+# Architecture
+
+OpenDeploy is split into parts that each do one job. Only the core library and the command-line tool exist in C# so far; the rest is being ported from the [PowerShell prototype](../prototype/powershell).
+
+```
+                 ┌──────────────────────┐
+                 │  OpenDeploy Console  │   WPF desktop app (planned)
+                 └──────────┬───────────┘
+                            │ local API
+┌──────────────┐   ┌────────▼─────────────┐   manifests + installers   ┌────────────────────────┐
+│ opendeploy   │──▶│  OpenDeploy Server   │───────────────────────────▶│ WinGet community repo  │
+│ (CLI)        │   │  Windows service     │                            └────────────────────────┘
+└──────────────┘   │  deployments,        │
+                   │  scheduling, history,│   push over SMB (445)      ┌────────────────────────┐
+                   │  package library,    │───────────────────────────▶│ Target PCs: ODRunner   │
+                   │  PXE (later)         │                            └────────────────────────┘
+                   └──────────────────────┘
+```
+
+## Projects
+
+| Project | Status | Purpose |
+|---|---|---|
+| `OpenDeploy.Core` | Done | Package model, YAML reading and writing, validation, nested-package expansion, WinGet package library. No Windows-only code, so it builds and tests anywhere. |
+| `OpenDeploy.Cli` | Done | `opendeploy.exe`: packages and the package library from the command line. |
+| `OpenDeploy.Runner` | Next | The small program copied to each target. It runs as a temporary Windows service, evaluates conditions and runs the steps as SYSTEM, then reports back. Replaces the prototype's `ODRunner.cs` + `ODAgent.ps1`, so PowerShell is only used by PowerShell steps. |
+| `OpenDeploy.Engine` | Next | The push engine: copies files over `ADMIN$`, creates and starts the runner service over RPC, tracks progress, handles restarts, cleans up. |
+| `OpenDeploy.Server` | Planned | Windows service hosting the engine, scheduler, history database (SQLite) and, later, PXE. Runs whether or not anyone is signed in. |
+| `OpenDeploy.Console` | Planned | WPF desktop app. Talks only to the server, so later it can manage a server on another machine. |
+| Installer | Planned | MSI built with the WiX Toolset; installs the server and console. |
+
+## How a deployment works
+
+This is how the prototype works today; the C# engine keeps the same design.
+
+1. **Expand** the package: nested packages are flattened into one list of steps, each carrying the conditions it inherits (`PackageExpander`).
+2. **Check** the target is reachable on TCP 445.
+3. **Copy** the runner, the job description and each package's files to `\\TARGET\ADMIN$\OpenDeploy\<run id>\`.
+4. **Start** a temporary service (`sc \\TARGET create` / `start`) that runs the runner as LocalSystem.
+5. **Run** on the target: check package conditions, then each step's conditions, run the step, record exit code and output, honour the error mode.
+6. **Track** progress by reading `progress.json` and `results.json` over the share.
+7. **Restart and resume:** a Reboot step writes "reboot pending"; the engine waits for the machine to go down and come back, then starts the runner again from the next step.
+8. **Clean up** the service and the folder, and save the results to history.
+
+## Data on disk
+
+Everything lives under one data folder: `C:\ProgramData\OpenDeploy` by default, or `OPENDEPLOY_ROOT`.
+
+```
+Packages\<name>\package.yaml   package definition (see package-format.md)
+Packages\<name>\files\         installers and other files the steps use
+History\                       deployment results (moving to SQLite with the server)
+Cache\                         downloads in progress
+bin\                           built runner
+```

@@ -1,0 +1,39 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add computers from Active Directory" Width="620" Height="560" MinWidth="480" MinHeight="420"
+        WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="13"
+        Background="#F2F4F7" Foreground="#1D2732">
+    <Window.Resources>
+        <!--STYLES-->
+    </Window.Resources>
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <TextBlock Style="{StaticResource MutedText}" Text="Fill in one or more. Leave everything blank to list every enabled computer in the domain."/>
+                <TextBlock Text="OU (distinguished name)" Style="{StaticResource FieldLabel}"/>
+                <TextBox x:Name="AdOU" ToolTip="For example OU=Workstations,DC=contoso,DC=com"/>
+                <TextBlock Text="Member of group (nested groups included)" Style="{StaticResource FieldLabel}"/>
+                <TextBox x:Name="AdGroup"/>
+                <TextBlock Text="Extra LDAP filter" Style="{StaticResource FieldLabel}"/>
+                <TextBox x:Name="AdFilter" ToolTip="For example (name=LAB-*) or (operatingSystem=*Windows 11*)"/>
+                <DockPanel Margin="0,10,0,0">
+                    <Button x:Name="AdPreview" DockPanel.Dock="Right" Content="Find computers" Margin="0"/>
+                    <CheckBox x:Name="AdDisabled" Content="Include disabled computer accounts"/>
+                </DockPanel>
+            </StackPanel>
+        </Border>
+        <DockPanel Grid.Row="1" Margin="0,10,0,10">
+            <TextBlock DockPanel.Dock="Top" x:Name="AdCount" Style="{StaticResource MutedText}" Margin="0,0,0,4"/>
+            <ListBox x:Name="AdResults"/>
+        </DockPanel>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="AdCancel" Content="Cancel"/>
+            <Button x:Name="AdAdd" Style="{StaticResource Primary}" Content="Add to targets" Margin="0"/>
+        </StackPanel>
+    </Grid>
+</Window>

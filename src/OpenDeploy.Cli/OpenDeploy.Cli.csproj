@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>opendeploy</AssemblyName>
+    <RootNamespace>OpenDeploy.Cli</RootNamespace>
+    <Description>OpenDeploy command-line tool.</Description>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenDeploy.Core\OpenDeploy.Core.csproj" />
+  </ItemGroup>
+</Project>

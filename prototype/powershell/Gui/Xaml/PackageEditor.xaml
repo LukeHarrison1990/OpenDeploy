@@ -1,0 +1,187 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Package" Width="1080" Height="760" MinWidth="860" MinHeight="560"
+        WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="13"
+        Background="#F2F4F7" Foreground="#1D2732">
+    <Window.Resources>
+        <!--STYLES-->
+    </Window.Resources>
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Package properties -->
+        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="Package name" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                <TextBox x:Name="PkgName" Grid.Row="1" FontSize="15" FontWeight="SemiBold"/>
+                <TextBlock Grid.Column="2" Text="Version" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                <TextBox x:Name="PkgVersion" Grid.Column="2" Grid.Row="1"/>
+                <TextBlock Grid.Column="4" Text="Deployment timeout (min)" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                <TextBox x:Name="PkgTimeout" Grid.Column="4" Grid.Row="1"/>
+                <TextBlock Grid.Column="6" Text="Default step timeout (min)" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                <TextBox x:Name="PkgStepTimeout" Grid.Column="6" Grid.Row="1"/>
+                <TextBlock Grid.Row="2" Text="Description" Style="{StaticResource FieldLabel}"/>
+                <TextBox x:Name="PkgDescription" Grid.Row="3" Grid.ColumnSpan="7"/>
+            </Grid>
+        </Border>
+
+        <TabControl Grid.Row="1" x:Name="Tabs" Background="White" BorderBrush="#DCE2E8">
+            <!-- Steps -->
+            <TabItem Header="Steps">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="320" MinWidth="220"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <DockPanel>
+                        <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                            <Button x:Name="StepAdd" Style="{StaticResource Primary}" Content="Add step  &#x25BE;" Margin="0,0,6,4"/>
+                            <Button x:Name="StepUp" Content="&#x25B2;" ToolTip="Move up" Margin="0,0,4,4"/>
+                            <Button x:Name="StepDown" Content="&#x25BC;" ToolTip="Move down" Margin="0,0,4,4"/>
+                            <Button x:Name="StepCopy" Content="Copy" Margin="0,0,4,4"/>
+                            <Button x:Name="StepRemove" Content="Remove" Margin="0,0,0,4"/>
+                        </WrapPanel>
+                        <ListBox x:Name="StepsList">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="2,5" Opacity="{Binding Opacity}">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Subtitle}" Foreground="#667585" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
+                    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                        <Grid>
+                            <TextBlock x:Name="NoStepText" Style="{StaticResource MutedText}" Margin="4,10"
+                                       Text="Add a step with 'Add step', or select one on the left to edit it."/>
+                            <StackPanel x:Name="StepPanel" Visibility="Collapsed" Margin="4,0,8,8">
+                                <TextBlock x:Name="StepTypeTitle" Style="{StaticResource H1}" FontSize="17"/>
+                                <TextBlock x:Name="StepTypeHelp" Style="{StaticResource MutedText}" Margin="0,2,0,4"/>
+                                <Border x:Name="ManagedNote" Background="#E3F4F2" CornerRadius="4" Padding="8,6" Margin="0,6,0,0" Visibility="Collapsed">
+                                    <CheckBox x:Name="StepManaged" Content="Kept up to date by the Package Library (untick to stop updates replacing this step)"/>
+                                </Border>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2*"/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Step name" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox x:Name="StepName"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text=" " Style="{StaticResource FieldLabel}"/>
+                                        <CheckBox x:Name="StepEnabled" Content="Enabled" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel x:Name="StepFields"/>
+                                <Expander Header="Error handling and timeout" Margin="0,14,0,0" IsExpanded="False">
+                                    <Grid Margin="0,4,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="2*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="If this step fails" Style="{StaticResource FieldLabel}"/>
+                                            <ComboBox x:Name="StepErrorMode">
+                                                <ComboBoxItem Content="Stop the deployment"/>
+                                                <ComboBoxItem Content="Continue with next step"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Timeout (min, blank = default)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="StepTimeout"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4">
+                                            <TextBlock Text="Success exit codes (comma separated)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="StepSuccessCodes" ToolTip="Default: 0, 3010, 1641. 3010 and 1641 also flag that a restart is needed."/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Expander>
+                                <TextBlock Text="Step conditions" Style="{StaticResource H2}" Margin="0,18,0,2"/>
+                                <TextBlock Style="{StaticResource MutedText}" Text="The step only runs if all of these are true; otherwise it is skipped."/>
+                                <DockPanel Margin="0,6,0,0">
+                                    <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
+                                        <Button x:Name="StepCondAdd" Content="Add  &#x25BE;" Margin="0,0,0,4"/>
+                                        <Button x:Name="StepCondEdit" Content="Edit" Margin="0,0,0,4"/>
+                                        <Button x:Name="StepCondRemove" Content="Remove" Margin="0"/>
+                                    </StackPanel>
+                                    <ListBox x:Name="StepCondList" MinHeight="90" MaxHeight="160"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+
+            <!-- Package conditions -->
+            <TabItem Header="Conditions">
+                <DockPanel Margin="12">
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock Text="Package conditions" Style="{StaticResource H2}"/>
+                        <TextBlock Style="{StaticResource MutedText}"
+                                   Text="Checked on each computer before anything runs. If any is false the computer is marked Skipped and nothing is installed."/>
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
+                        <Button x:Name="PkgCondAdd" Content="Add  &#x25BE;" Margin="0,0,0,4"/>
+                        <Button x:Name="PkgCondEdit" Content="Edit" Margin="0,0,0,4"/>
+                        <Button x:Name="PkgCondRemove" Content="Remove" Margin="0"/>
+                    </StackPanel>
+                    <ListBox x:Name="PkgCondList"/>
+                </DockPanel>
+            </TabItem>
+
+            <!-- Files -->
+            <TabItem Header="Files">
+                <DockPanel Margin="12">
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock Text="Package files" Style="{StaticResource H2}"/>
+                        <TextBlock x:Name="FilesPathText" Style="{StaticResource MutedText}"/>
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
+                        <Button x:Name="FilesAdd" Content="Add files..." Margin="0,0,0,4"/>
+                        <Button x:Name="FilesRemove" Content="Remove" Margin="0,0,0,4"/>
+                        <Button x:Name="FilesOpen" Content="Open folder" Margin="0"/>
+                    </StackPanel>
+                    <ListBox x:Name="FilesList" SelectionMode="Extended"/>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+
+        <DockPanel Grid.Row="2" Margin="0,12,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="EdCancel" Content="Close without saving"/>
+                <Button x:Name="EdSave" Content="Save"/>
+                <Button x:Name="EdSaveClose" Style="{StaticResource Primary}" Content="Save and close" Margin="0"/>
+            </StackPanel>
+            <TextBlock x:Name="EdStatus" VerticalAlignment="Center" Style="{StaticResource MutedText}"/>
+        </DockPanel>
+    </Grid>
+</Window>
