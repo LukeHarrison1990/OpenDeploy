@@ -21,6 +21,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
+# Note: '-p:Name=Value' options must stay quoted. Unquoted, PowerShell takes
+# -p: as one of its own parameters when they pass through this function.
 function Invoke-Dotnet {
     & dotnet @args
     if ($LASTEXITCODE -ne 0) { throw "dotnet $($args[0]) failed (exit code $LASTEXITCODE)." }
@@ -30,17 +32,17 @@ if (Test-Path $Output) { Remove-Item $Output -Recurse -Force }
 
 Write-Host 'Building opendeploy.exe' -ForegroundColor Cyan
 Invoke-Dotnet publish (Join-Path $PSScriptRoot 'src\OpenDeploy.Cli') -c $Configuration -r win-x64 --self-contained `
-    -p:PublishSingleFile=true -p:DebugType=none -o $Output
+    '-p:PublishSingleFile=true' '-p:DebugType=none' -o $Output
 
 foreach ($rid in 'win-x64', 'win-x86') {
     Write-Host "Building the $rid runner" -ForegroundColor Cyan
     $out = Join-Path $Output "runners\$rid"
     $runner = Join-Path $PSScriptRoot 'src\OpenDeploy.Runner'
     if ($NoAot) {
-        Invoke-Dotnet publish $runner -c $Configuration -r $rid --self-contained -p:PublishAot=false -p:PublishSingleFile=true `
-            -p:PublishTrimmed=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o $out
+        Invoke-Dotnet publish $runner -c $Configuration -r $rid --self-contained '-p:PublishAot=false' '-p:PublishSingleFile=true' `
+            '-p:PublishTrimmed=true' '-p:EnableCompressionInSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:DebugType=none' -o $out
     } else {
-        Invoke-Dotnet publish $runner -c $Configuration -r $rid -p:DebugType=none -o $out
+        Invoke-Dotnet publish $runner -c $Configuration -r $rid '-p:DebugType=none' -o $out
     }
     Get-ChildItem $out -Exclude 'ODRunner.exe' | Remove-Item -Recurse -Force
 }
