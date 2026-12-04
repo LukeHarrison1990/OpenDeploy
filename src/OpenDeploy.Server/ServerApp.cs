@@ -82,7 +82,12 @@ public static partial class ServerApp
         if (OperatingSystem.IsWindows() && ServerClient.IsPipeName(settings.Endpoint))
         {
             var security = PipeAccess(settings.AllowedUsers);
-            builder.WebHost.UseNamedPipes(o => o.PipeSecurity = security);
+            builder.WebHost.UseNamedPipes(o =>
+            {
+                // Our access list decides who may connect; Kestrel's default (only the server's own account) can't be combined with one.
+                o.CurrentUserOnly = false;
+                o.PipeSecurity = security;
+            });
             builder.WebHost.ConfigureKestrel(k => k.ListenNamedPipe(settings.Endpoint));
         }
         else
