@@ -36,14 +36,14 @@ jobs:
           --runtime win-x64 --self-contained -p:PublishSingleFile=true --output artifacts/cli
 
       - name: Upload opendeploy.exe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: opendeploy-cli-win-x64
           path: artifacts/cli/opendeploy.exe
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results
           path: TestResults
