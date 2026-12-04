@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>OpenDeploy.Engine</RootNamespace>
+    <Description>Pushes packages to computers over ADMIN$ and the Service Control Manager, and keeps deployment history.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenDeploy.Core\OpenDeploy.Core.csproj" />
+    <ProjectReference Include="..\OpenDeploy.Protocol\OpenDeploy.Protocol.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenDeploy.Engine.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,9 +1,14 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/OpenDeploy.Agent/OpenDeploy.Agent.csproj" />
     <Project Path="src/OpenDeploy.Cli/OpenDeploy.Cli.csproj" />
     <Project Path="src/OpenDeploy.Core/OpenDeploy.Core.csproj" />
+    <Project Path="src/OpenDeploy.Engine/OpenDeploy.Engine.csproj" />
+    <Project Path="src/OpenDeploy.Protocol/OpenDeploy.Protocol.csproj" />
+    <Project Path="src/OpenDeploy.Runner/OpenDeploy.Runner.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OpenDeploy.Core.Tests/OpenDeploy.Core.Tests.csproj" />
+    <Project Path="tests/OpenDeploy.Engine.Tests/OpenDeploy.Engine.Tests.csproj" />
   </Folder>
 </Solution>

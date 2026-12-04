@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>ODRunner</AssemblyName>
+    <RootNamespace>OpenDeploy.Runner</RootNamespace>
+    <Description>OpenDeploy runner: copied to each target computer and run there as a temporary service.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Published as a single native exe (a few MB) so targets need no .NET installed -->
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <StackTraceSupport>false</StackTraceSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenDeploy.Agent\OpenDeploy.Agent.csproj" />
+  </ItemGroup>
+</Project>

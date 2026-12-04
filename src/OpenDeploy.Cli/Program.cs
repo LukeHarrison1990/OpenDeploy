@@ -59,6 +59,15 @@ static async Task<int> Run(CommandLine cl, CancellationToken ct)
         case ("package", "validate"):
             return PackageCommands.Validate(paths, cl.Required(2, "package name"));
 
+        case ("deploy", _):
+            if (!OperatingSystem.IsWindows())
+            {
+                throw new UsageException("Deploying needs Windows: it uses the ADMIN$ share and the Service Control Manager.");
+            }
+            return await DeployCommands.Deploy(paths, cl, ct).ConfigureAwait(false);
+        case ("history", _):
+            return DeployCommands.History(paths, cl);
+
         case ("library", "popular"):
             return LibraryCommands.Popular(cl.Positional(2));
         case ("library", "search"):

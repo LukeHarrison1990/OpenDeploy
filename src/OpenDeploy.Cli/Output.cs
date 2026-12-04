@@ -29,6 +29,18 @@ internal static class Output
           library update <name>... | --all [--force]
                                              Update library packages to the newest version
 
+        Deploying (run as an account that is a local administrator on the computers)
+          deploy <package> <computer>... [options]
+                                             Push a package to computers over ADMIN$
+              --file <path>                    Also deploy to the computers listed in a file
+              --throttle <n>                   Computers at a time (default 8)
+              --timeout <minutes>              Per computer (default: the package's setting)
+              --reboot-timeout <minutes>       Wait for restarts up to this long (default 20)
+              --keep-files                     Leave the job folder on each computer
+              --yes                            Don't ask for confirmation
+          history [--last <n>]               Recent deployments
+          history <id> [<computer>]          A deployment's results, or one computer's steps
+
         Other
           version                            Show the version
           help                               Show this help
@@ -37,8 +49,7 @@ internal static class Output
           --root <folder>                    Data folder (default C:\ProgramData\OpenDeploy,
                                              or the OPENDEPLOY_ROOT environment variable)
 
-        Deploying to computers arrives in the next version. Until then, the PowerShell
-        prototype in prototype/powershell can deploy the packages this tool creates.
+        To deploy as a different account:  runas /netonly /user:DOMAIN\deployadmin cmd
         """);
 
     public static void Table(string[] headers, IEnumerable<string[]> rows)
