@@ -16,6 +16,11 @@ try
     var args0 = new CommandLine(args);
     return await Run(args0, cts.Token).ConfigureAwait(false);
 }
+catch (OpenDeploy.Client.ServerUnavailableException ex)
+{
+    Output.Error(ex.Message);
+    return 1;
+}
 catch (UsageException ex)
 {
     Output.Error(ex.Message);
@@ -59,12 +64,22 @@ static async Task<int> Run(CommandLine cl, CancellationToken ct)
         case ("package", "validate"):
             return PackageCommands.Validate(paths, cl.Required(2, "package name"));
 
+        case ("deploy", _) when cl.Flag("server"):
+            return await ServerCommands.Deploy(cl, ct).ConfigureAwait(false);
+        case ("server", "status"):
+            return await ServerCommands.Status(cl, ct).ConfigureAwait(false);
         case ("deploy", _):
             if (!OperatingSystem.IsWindows())
             {
                 throw new UsageException("Deploying needs Windows: it uses the ADMIN$ share and the Service Control Manager.");
             }
             return await DeployCommands.Deploy(paths, cl, ct).ConfigureAwait(false);
+        case ("targets", _):
+            if (!OperatingSystem.IsWindows())
+            {
+                throw new UsageException("Looking up computers in Active Directory needs Windows.");
+            }
+            return DeployCommands.Targets(cl);
         case ("history", _):
             return DeployCommands.History(paths, cl);
 

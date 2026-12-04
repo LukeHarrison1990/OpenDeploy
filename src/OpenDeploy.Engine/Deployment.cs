@@ -17,6 +17,9 @@ public sealed record DeploymentOptions
 
     /// <summary>Leave the job folder on each computer, for troubleshooting.</summary>
     public bool KeepRemoteFiles { get; init; }
+
+    /// <summary>The deployment's ID, if the caller needs to know it up front. Default: a new one.</summary>
+    public string? RunId { get; init; }
 }
 
 /// <summary>Polling and waiting intervals. Tests shorten these.</summary>

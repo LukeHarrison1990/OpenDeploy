@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>OpenDeploy.Client</RootNamespace>
+    <Description>Talks to the OpenDeploy Server over its local named pipe. Used by the console and the command line.</Description>
+  </PropertyGroup>
+</Project>

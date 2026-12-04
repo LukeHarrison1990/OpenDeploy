@@ -1,0 +1,202 @@
+using OpenDeploy.Client;
+using OpenDeploy.Core.Common;
+using OpenDeploy.Core.Packages;
+using OpenDeploy.Engine;
+using OpenDeploy.Engine.Tests;
+using OpenDeploy.Protocol;
+
+namespace OpenDeploy.Server.Tests;
+
+/// <summary>
+/// Runs the real server on a local socket and talks to it with the real client,
+/// deploying to simulated computers.
+/// </summary>
+public sealed class ServerTests : IAsyncLifetime, IDisposable
+{
+    private readonly TempDir _dir = new();
+    private readonly Dictionary<string, FakeRemoteHost> _hosts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly FakeDirectory _directory = new();
+    private WebApplication? _app;
+    private ServerClient? _client;
+
+    private ServerClient Client => _client!;
+    private PackageRepository Repo => new(_dir.Combine("data", "Packages"));
+
+    private FakeRemoteHost Host(string name)
+    {
+        lock (_hosts)
+        {
+            if (!_hosts.TryGetValue(name, out var h))
+            {
+                h = new FakeRemoteHost(name, _dir.Combine("targets"));
+                _hosts[name] = h;
+            }
+            return h;
+        }
+    }
+
+    public async Task InitializeAsync()
+    {
+        Directory.CreateDirectory(_dir.Combine("runners"));
+        File.WriteAllText(_dir.Combine("runners", "r.exe"), "runner");
+        // Windows: a uniquely named pipe, so the tests cover the real pipe and its security.
+        var socket = OperatingSystem.IsWindows() ? $"OpenDeployTest-{Guid.NewGuid():N}" : _dir.Combine("od.sock");
+        var settings = new ServerSettings { Paths = new OpenDeployPaths(_dir.Combine("data")), Endpoint = socket };
+        _app = ServerApp.Build(settings, new ServerServices
+        {
+            HostFactory = Host,
+            Runners = new RunnerFiles(_dir.Combine("runners", "r.exe"), _dir.Combine("runners", "r.exe")),
+            Directory = _directory,
+            Timings = new EngineTimings
+            {
+                PollInterval = TimeSpan.FromMilliseconds(10),
+                OfflinePollInterval = TimeSpan.FromMilliseconds(10),
+                SettleDelay = TimeSpan.Zero,
+                StoppedGrace = TimeSpan.FromSeconds(2),
+            },
+        });
+        await _app.StartAsync();
+        _client = new ServerClient(socket, TimeSpan.FromSeconds(30));
+
+        var p = Repo.Create("Hello");
+        p.Definition.Steps.Add(new PackageStep { Name = "Say hello", Type = StepTypes.Command, Command = "echo hello" });
+        PackageRepository.Save(p.Directory, p.Definition);
+    }
+
+    public async Task DisposeAsync()
+    {
+        _client?.Dispose();
+        if (_app is not null)
+        {
+            await _app.StopAsync();
+            await _app.DisposeAsync();
+        }
+    }
+
+    public void Dispose() => _dir.Dispose();
+
+    private async Task<DeploymentView> WaitForCompletion(string id)
+    {
+        for (var i = 0; i < 500; i++)
+        {
+            var view = await Client.GetDeploymentAsync(id);
+            if (view.Summary.State == DeploymentStates.Completed)
+            {
+                return view;
+            }
+            await Task.Delay(20);
+        }
+        throw new TimeoutException("The deployment didn't finish.");
+    }
+
+    [Fact]
+    public async Task Reports_its_status()
+    {
+        var status = await Client.GetStatusAsync();
+        Assert.Equal(_dir.Combine("data"), status.DataRoot);
+        Assert.Equal(0, status.RunningDeployments);
+    }
+
+    [Fact]
+    public async Task Lists_and_checks_packages()
+    {
+        var p = Assert.Single(await Client.GetPackagesAsync());
+        Assert.Equal("Hello", p.Name);
+        Assert.Empty(await Client.ValidatePackageAsync("Hello"));
+        var ex = await Assert.ThrowsAsync<ServerException>(() => Client.ValidatePackageAsync("Nope"));
+        Assert.Equal(404, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task Deploys_and_keeps_history()
+    {
+        Host("PC2").Processes.ExitCodes["hello"] = 1603;
+        var started = await Client.StartDeploymentAsync(new DeploymentRequest("Hello", new TargetQuery(["PC1", "pc2", "PC1"])));
+        Assert.Equal(2, started.Targets);
+
+        var view = await WaitForCompletion(started.Id);
+        Assert.Equal((1, 1), (view.Summary.Success, view.Summary.Failed));
+        var pc1 = view.Targets.Single(t => t.Computer == "PC1");
+        Assert.Equal(RunStatus.Success, pc1.State);
+        Assert.Equal("Say hello", Assert.Single(pc1.Steps).Name);
+        Assert.Equal(1603, view.Targets.Single(t => t.Computer.Equals("PC2", StringComparison.OrdinalIgnoreCase)).Steps[0].ExitCode);
+
+        var list = await Client.GetDeploymentsAsync();
+        Assert.Equal(started.Id, Assert.Single(list).Id);
+        Assert.Single(Directory.GetFiles(_dir.Combine("data", "History")));
+        Assert.Equal(started.Id, (await Client.GetDeploymentAsync(started.Id[..8])).Summary.Id);
+    }
+
+    [Fact]
+    public async Task Shows_live_progress_and_can_cancel()
+    {
+        Host("SLOW").Processes.Delay = TimeSpan.FromSeconds(20);
+        var started = await Client.StartDeploymentAsync(new DeploymentRequest("Hello", new TargetQuery(["SLOW"])));
+
+        DeploymentView? running = null;
+        for (var i = 0; i < 200 && running?.Targets[0].State != "Running"; i++)
+        {
+            running = await Client.GetDeploymentAsync(started.Id);
+            await Task.Delay(20);
+        }
+        Assert.Equal(DeploymentStates.Running, running!.Summary.State);
+        Assert.Equal(1, (await Client.GetStatusAsync()).RunningDeployments);
+        Assert.Equal(DeploymentStates.Running, Assert.Single(await Client.GetDeploymentsAsync()).State);
+
+        await Client.CancelDeploymentAsync(started.Id);
+        var done = await WaitForCompletion(started.Id);
+        Assert.Equal(RunStatus.Cancelled, Assert.Single(done.Targets).State);
+    }
+
+    [Fact]
+    public async Task Resolves_targets_from_names_and_Active_Directory()
+    {
+        _directory.Computers.AddRange(["pc10.contoso.com", "pc11.contoso.com"]);
+        var names = await Client.ResolveTargetsAsync(new TargetQuery(["PC1"], new DirectoryQueryDto(Group: "Finance PCs")));
+        Assert.Equal(new[] { "PC1", "pc10.contoso.com", "pc11.contoso.com" }, names);
+        Assert.Equal("Finance PCs", _directory.LastQuery!.Group);
+    }
+
+    [Fact]
+    public async Task Refuses_bad_requests_with_a_reason()
+    {
+        var unknown = await Assert.ThrowsAsync<ServerException>(() => Client.StartDeploymentAsync(new DeploymentRequest("Nope", new TargetQuery(["PC1"]))));
+        Assert.Equal(404, unknown.StatusCode);
+        Assert.Contains("Nope", unknown.Message, StringComparison.Ordinal);
+
+        var none = await Assert.ThrowsAsync<ServerException>(() => Client.StartDeploymentAsync(new DeploymentRequest("Hello", new TargetQuery([]))));
+        Assert.Equal(400, none.StatusCode);
+
+        var broken = Repo.Create("Broken");
+        broken.Definition.Steps.Add(new PackageStep { Name = "Install", Type = StepTypes.Install, File = "missing.msi" });
+        PackageRepository.Save(broken.Directory, broken.Definition);
+        var invalid = await Assert.ThrowsAsync<ServerException>(() => Client.StartDeploymentAsync(new DeploymentRequest("Broken", new TargetQuery(["PC1"]))));
+        Assert.Contains("missing.msi", invalid.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Serves_the_popular_list()
+    {
+        Assert.Contains(await Client.GetPopularAsync(), p => p.Id == "7zip.7zip");
+    }
+
+    [Fact]
+    public async Task Says_clearly_when_the_server_is_not_running()
+    {
+        using var client = new ServerClient(OperatingSystem.IsWindows() ? $"OpenDeployTest-{Guid.NewGuid():N}" : _dir.Combine("nothing-here.sock"));
+        var ex = await Assert.ThrowsAsync<ServerUnavailableException>(() => client.GetStatusAsync());
+        Assert.Contains("isn't running", ex.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class FakeDirectory : IDirectoryLookup
+    {
+        public List<string> Computers { get; } = [];
+        public DirectoryQuery? LastQuery { get; private set; }
+
+        public IReadOnlyList<string> FindComputers(DirectoryQuery query)
+        {
+            LastQuery = query;
+            return Computers;
+        }
+    }
+}

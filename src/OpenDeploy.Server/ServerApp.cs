@@ -1,0 +1,164 @@
+using System.IO.Pipes;
+using System.Reflection;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text.Json;
+using OpenDeploy.Client;
+using OpenDeploy.Core.Common;
+using OpenDeploy.Core.Library;
+using OpenDeploy.Core.Packages;
+using OpenDeploy.Engine;
+
+namespace OpenDeploy.Server;
+
+/// <summary>Where the server keeps data and listens, and who may connect.</summary>
+public sealed record ServerSettings
+{
+    public required OpenDeployPaths Paths { get; init; }
+
+    /// <summary>A pipe name on Windows (default "OpenDeploy"), or a socket file path elsewhere.</summary>
+    public string Endpoint { get; init; } = ServerClient.DefaultPipeName;
+
+    /// <summary>Accounts or groups, besides Administrators and the service account, allowed to use the server.</summary>
+    public IReadOnlyList<string> AllowedUsers { get; init; } = [];
+
+    public const string SettingsFileName = "server.json";
+
+    /// <summary>Reads server.json from the data folder, if there is one.</summary>
+    public static ServerSettings Load(OpenDeployPaths paths, string? endpoint = null)
+    {
+        var file = Path.Combine(paths.Root, SettingsFileName);
+        var stored = File.Exists(file) ? JsonSerializer.Deserialize<StoredSettings>(File.ReadAllText(file), JsonOptions) : null;
+        return new ServerSettings
+        {
+            Paths = paths,
+            Endpoint = endpoint ?? stored?.Endpoint ?? ServerClient.DefaultPipeName,
+            AllowedUsers = stored?.AllowedUsers ?? [],
+        };
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Paths.Root);
+        var stored = new StoredSettings(Endpoint == ServerClient.DefaultPipeName ? null : Endpoint, [.. AllowedUsers]);
+        File.WriteAllText(Path.Combine(Paths.Root, SettingsFileName), JsonSerializer.Serialize(stored, JsonOptions));
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    private sealed record StoredSettings(string? Endpoint, List<string>? AllowedUsers);
+}
+
+/// <summary>Pieces tests replace: how computers are reached, the runners, Active Directory, timings and the web.</summary>
+public sealed record ServerServices
+{
+    public Func<string, IRemoteHost>? HostFactory { get; init; }
+    public RunnerFiles? Runners { get; init; }
+    public IDirectoryLookup? Directory { get; init; }
+    public EngineTimings? Timings { get; init; }
+    public HttpMessageHandler? WebHandler { get; init; }
+}
+
+public static partial class ServerApp
+{
+    public static string Version =>
+        typeof(ServerApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0] ?? "dev";
+
+    public static WebApplication Build(ServerSettings settings, ServerServices? services = null, bool console = false)
+    {
+        services ??= new ServerServices();
+        settings.Paths.EnsureCreated();
+
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = settings.Paths.Root });
+        builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(new FileLoggerProvider(Path.Combine(settings.Paths.Root, "Logs")));
+        if (console)
+        {
+            builder.Logging.AddSimpleConsole(o => o.SingleLine = true);
+        }
+        builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
+
+        if (OperatingSystem.IsWindows() && ServerClient.IsPipeName(settings.Endpoint))
+        {
+            var security = PipeAccess(settings.AllowedUsers);
+            builder.WebHost.UseNamedPipes(o => o.PipeSecurity = security);
+            builder.WebHost.ConfigureKestrel(k => k.ListenNamedPipe(settings.Endpoint));
+        }
+        else
+        {
+            File.Delete(settings.Endpoint);
+            builder.WebHost.ConfigureKestrel(k => k.ListenUnixSocket(settings.Endpoint));
+        }
+
+        var runners = services.Runners ?? RunnerFiles.Find(AppContext.BaseDirectory);
+        var hostFactory = services.HostFactory ?? DefaultHostFactory();
+        var directory = services.Directory ?? (OperatingSystem.IsWindows() ? new ActiveDirectoryLookup() : null);
+
+        var repository = new PackageRepository(settings.Paths);
+        builder.Services.AddSingleton(settings);
+        builder.Services.AddSingleton(repository);
+        builder.Services.AddSingleton(new HistoryStore(settings.Paths));
+        builder.Services.AddSingleton(new DeploymentEngine(hostFactory, runners ?? new RunnerFiles(string.Empty, string.Empty), services.Timings));
+        builder.Services.AddSingleton<DeploymentManager>();
+        builder.Services.AddSingleton(_ => new LibraryService(repository,
+            services.WebHandler is null ? WinGetClient.CreateHttpClient() : new HttpClient(services.WebHandler, disposeHandler: false)));
+        builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
+
+        var app = builder.Build();
+        var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("OpenDeploy.Server");
+        app.Lifetime.ApplicationStarted.Register(() => LogStarted(log, Version, settings.Endpoint, Environment.UserDomainName + "\\" + Environment.UserName));
+        app.Lifetime.ApplicationStopped.Register(() => LogStopped(log));
+        app.Use(HandleErrors);
+        Api.Map(app, runners, directory);
+        app.Lifetime.ApplicationStopping.Register(() =>
+            app.Services.GetRequiredService<DeploymentManager>().StopAllAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult());
+        return app;
+    }
+
+    private static Func<string, IRemoteHost> DefaultHostFactory() => name =>
+        OperatingSystem.IsWindows() ? new WindowsRemoteHost(name) : throw new PlatformNotSupportedException("Deploying needs Windows.");
+
+    /// <summary>Who may open the pipe: Administrators, this service's account, and anyone listed in server.json.</summary>
+    [SupportedOSPlatform("windows")]
+    private static PipeSecurity PipeAccess(IReadOnlyList<string> allowedUsers)
+    {
+        var security = new PipeSecurity();
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), PipeAccessRights.ReadWrite, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User!, PipeAccessRights.FullControl, AccessControlType.Allow));
+        foreach (var user in allowedUsers)
+        {
+            var sid = (SecurityIdentifier)new NTAccount(user).Translate(typeof(SecurityIdentifier));
+            security.AddAccessRule(new PipeAccessRule(sid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
+        }
+        return security;
+    }
+
+    /// <summary>Turns known errors into a 4xx answer with a message people can act on.</summary>
+    private static async Task HandleErrors(HttpContext context, RequestDelegate next)
+    {
+        try
+        {
+            await next(context).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (Status(ex) is { } status && !context.Response.HasStarted)
+        {
+            context.Response.StatusCode = status;
+            await context.Response.WriteAsJsonAsync(new ErrorView(ex.Message)).ConfigureAwait(false);
+        }
+    }
+
+    private static int? Status(Exception ex) => ex switch
+    {
+        PackageNotFoundException or WinGetPackageNotFoundException or KeyNotFoundException => StatusCodes.Status404NotFound,
+        ArgumentException or InvalidOperationException or FormatException or NoSuitableInstallerException or PlatformNotSupportedException => StatusCodes.Status400BadRequest,
+        BadHttpRequestException => StatusCodes.Status400BadRequest,
+        _ => null,
+    };
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "OpenDeploy Server {Version} started on {Endpoint} as {Account}")]
+    private static partial void LogStarted(ILogger logger, string version, string endpoint, string account);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "OpenDeploy Server stopped")]
+    private static partial void LogStopped(ILogger logger);
+}

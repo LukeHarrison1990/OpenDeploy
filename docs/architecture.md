@@ -1,6 +1,6 @@
 # Architecture
 
-OpenDeploy is split into parts that each do one job. The core library, the deploy engine, the runner and the command-line tool are done; the server and console are being ported from the [PowerShell prototype](../prototype/powershell).
+OpenDeploy is split into parts that each do one job. Everything but the console is done; the console is being ported from the [PowerShell prototype](../prototype/powershell).
 
 ```
                  ┌──────────────────────┐
@@ -27,8 +27,9 @@ OpenDeploy is split into parts that each do one job. The core library, the deplo
 | `OpenDeploy.Agent` | Done | Runs a job: checks conditions, runs steps, records results. Talks to the computer through `ITargetSystem` and `IProcessRunner`, so it's tested without Windows. |
 | `OpenDeploy.Runner` | Done | `ODRunner.exe`, a Native AOT exe of a few MB that needs no .NET on targets. It hosts the agent as a temporary Windows service, talking to the Service Control Manager directly. PowerShell is only used by PowerShell steps and conditions. |
 | `OpenDeploy.Engine` | Done | The push engine: copies files over `ADMIN$`, creates and starts the runner service through the Service Control Manager, follows progress, waits out restarts, cleans up, saves history. The computer is reached through `IRemoteHost`, so the whole flow is tested with simulated computers. |
-| `OpenDeploy.Server` | Planned | Windows service hosting the engine, scheduler, history database (SQLite) and, later, PXE. Runs whether or not anyone is signed in. |
-| `OpenDeploy.Console` | Planned | WPF desktop app. Talks only to the server, so later it can manage a server on another machine. |
+| `OpenDeploy.Server` | Done | `opendeploy-server.exe`, a Windows service hosting the engine. Runs deployments as its own account, keeps live state for the API, saves history. Listens only on the local named pipe `\\.\pipe\OpenDeploy`, open to administrators, the service account and accounts listed in `server.json`. See [server.md](server.md). |
+| `OpenDeploy.Client` | Done | The API's message types and a client over the named pipe, for the console and the command line. |
+| `OpenDeploy.Console` | Next | WPF desktop app. Talks only to the server, so later it can manage a server on another machine. |
 | Installer | Planned | MSI built with the WiX Toolset; installs the server and console. |
 
 ## How a deployment works
@@ -51,7 +52,9 @@ Everything lives under one data folder: `C:\ProgramData\OpenDeploy` by default, 
 ```
 Packages\<name>\package.yaml   package definition (see package-format.md)
 Packages\<name>\files\         installers and other files the steps use
-History\                       deployment results, one JSON file each (moving to SQLite with the server)
+History\                       deployment results, one JSON file each (moving to SQLite with scheduling)
+Logs\                          server logs, kept 30 days
+server.json                    who may use the server
 Cache\                         downloads in progress
 bin\                           built runner
 ```

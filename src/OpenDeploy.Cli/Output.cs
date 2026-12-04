@@ -33,13 +33,26 @@ internal static class Output
           deploy <package> <computer>... [options]
                                              Push a package to computers over ADMIN$
               --file <path>                    Also deploy to the computers listed in a file
+              --ad-ou <distinguished name>     Also computers in an OU (and its sub-OUs)
+              --ad-group <name>                Also members of a group (nested groups count)
+              --ad-filter <LDAP filter>        Narrow the Active Directory search, e.g. "(name=LAB-*)"
+              --ad-all                         Every enabled computer in the domain
+              --include-disabled               Include disabled computer accounts
               --throttle <n>                   Computers at a time (default 8)
               --timeout <minutes>              Per computer (default: the package's setting)
               --reboot-timeout <minutes>       Wait for restarts up to this long (default 20)
               --keep-files                     Leave the job folder on each computer
               --yes                            Don't ask for confirmation
+              --server                         Hand the deployment to the OpenDeploy Server service
+                                               (runs as its account, keeps going if you close this)
+          targets [computer...] [--file, --ad-* options]
+                                             Preview which computers a set of options selects
           history [--last <n>]               Recent deployments
           history <id> [<computer>]          A deployment's results, or one computer's steps
+
+        Server
+          server status                      Check the OpenDeploy Server service is running
+          (install it with: opendeploy-server install --account DOMAIN\deployadmin)
 
         Other
           version                            Show the version

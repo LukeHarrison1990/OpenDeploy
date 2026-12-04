@@ -10,6 +10,9 @@
     <ProjectReference Include="..\OpenDeploy.Protocol\OpenDeploy.Protocol.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="System.DirectoryServices" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="OpenDeploy.Engine.Tests" />
   </ItemGroup>
 </Project>

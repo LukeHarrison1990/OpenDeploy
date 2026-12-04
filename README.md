@@ -2,7 +2,7 @@
 
 Free, open-source software deployment for Windows networks. Push installers to many computers at once, with no agent to install on them, multi-step packages, conditions, nested packages, and a ready-made package library built on the [WinGet community repository](https://github.com/microsoft/winget-pkgs).
 
-> **Status: early development (v0.1 in progress).** Packages, the package library and deploying to computers work today from the command line. The background service and the desktop console are next; until they're ready, the [PowerShell prototype](prototype/powershell) has a working GUI that uses the same packages. See the [roadmap](docs/roadmap.md).
+> **Status: early development (v0.1 in progress).** Packages, the package library, deploying to computers (by name, from a file or from Active Directory) and the background server work today. The desktop console is next; until it's ready, the [PowerShell prototype](prototype/powershell) has a working GUI that uses the same packages and history. See the [roadmap](docs/roadmap.md).
 
 ## What it does
 
@@ -20,10 +20,11 @@ Download `opendeploy-win-x64` from the latest build (**Actions** > **CI** > the 
 .\opendeploy library import 7zip.7zip Google.Chrome
 .\opendeploy package list
 .\opendeploy deploy "7-Zip" PC01 PC02
+.\opendeploy deploy "7-Zip" --ad-group "Finance PCs"
 .\opendeploy history
 ```
 
-Deploying runs as the signed-in account, which needs to be a local administrator on the computers. To use a different account, start the terminal with `runas /netonly /user:CONTOSO\deployadmin powershell`.
+Deploying runs as the signed-in account, which needs to be a local administrator on the computers. To deploy as a dedicated account instead, and keep deployments running when you sign out, install the [OpenDeploy Server](docs/server.md) service and add `--server`.
 
 Packages are kept in `C:\ProgramData\OpenDeploy\Packages`, the same place the PowerShell prototype uses, and deployment history in `History` beside it, in the same format. Set `OPENDEPLOY_ROOT` or pass `--root` to use another folder.
 
@@ -36,18 +37,21 @@ Packages are kept in `C:\ProgramData\OpenDeploy\Packages`, the same place the Po
 | `src/OpenDeploy.Runner` | `ODRunner.exe`, the small native program that runs a package on each target computer |
 | `src/OpenDeploy.Agent` | What the runner does: checks conditions, runs steps, records results |
 | `src/OpenDeploy.Protocol` | The job and result files the engine and runner exchange |
+| `src/OpenDeploy.Server` | `opendeploy-server.exe`, the Windows service: runs deployments in the background and serves the console |
+| `src/OpenDeploy.Client` | Talks to the server over its local named pipe; used by the command line and the console |
 | `src/OpenDeploy.Cli` | The `opendeploy` command-line tool |
 | `tests/OpenDeploy.Core.Tests` | Tests for packages and the library, including real WinGet manifests |
 | `tests/OpenDeploy.Engine.Tests` | Tests for the agent and engine, with simulated computers (including restarts) |
+| `tests/OpenDeploy.Server.Tests` | End-to-end tests of the server's API through the real client |
 | `prototype/powershell` | The working PowerShell prototype (engine and GUI), kept as a reference |
-| `docs` | [Architecture](docs/architecture.md), [package format](docs/package-format.md), [package library](docs/package-library.md), [roadmap](docs/roadmap.md) |
+| `docs` | [Architecture](docs/architecture.md), [package format](docs/package-format.md), [package library](docs/package-library.md), [server](docs/server.md), [roadmap](docs/roadmap.md) |
 
 ## Building
 
 ```powershell
 dotnet build OpenDeploy.slnx     # compile everything
 dotnet test OpenDeploy.slnx      # run the tests
-.\build.ps1                      # opendeploy.exe and the runners, in artifacts\opendeploy
+.\build.ps1                      # opendeploy.exe, opendeploy-server.exe and the runners, in artifacts\opendeploy
 ```
 
 `build.ps1` builds the runners with Native AOT, which needs Visual Studio's "Desktop development with C++" workload. Without it, use `.\build.ps1 -NoAot`. See [CONTRIBUTING.md](CONTRIBUTING.md) for more.

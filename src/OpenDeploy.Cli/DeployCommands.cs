@@ -12,10 +12,10 @@ internal static class DeployCommands
     public static async Task<int> Deploy(OpenDeployPaths paths, CommandLine cl, CancellationToken ct)
     {
         var packageName = cl.Required(1, "package name");
-        var targets = TargetList.Build(cl.PositionalsFrom(2), cl.Option("file"));
+        var targets = ResolveTargets(cl, 2);
         if (targets.Count == 0)
         {
-            throw new UsageException("Give the computers to deploy to, e.g. opendeploy deploy \"7-Zip\" PC01 PC02, or --file computers.txt");
+            throw new UsageException("Give the computers to deploy to, e.g. opendeploy deploy \"7-Zip\" PC01 PC02, --file computers.txt, or --ad-ou/--ad-group/--ad-filter.");
         }
 
         var repo = new PackageRepository(paths);
@@ -69,6 +69,38 @@ internal static class DeployCommands
         Console.WriteLine($"Finished: {record.Success} succeeded, {record.Warning} with warnings, {record.Skipped} skipped, {record.Failed} failed, {record.Offline} offline.");
         Console.WriteLine($"Details: opendeploy history {record.Id[..8]}");
         return record.Failed + record.Offline == 0 ? 0 : 1;
+    }
+
+    /// <summary>Computers from the command line, a file and Active Directory, combined.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static IReadOnlyList<string> ResolveTargets(CommandLine cl, int firstPositional)
+    {
+        var names = new List<string>(TargetList.Build(cl.PositionalsFrom(firstPositional), cl.Option("file")));
+        var query = new DirectoryQuery
+        {
+            SearchBase = cl.Option("ad-ou"),
+            Group = cl.Option("ad-group"),
+            Filter = cl.Option("ad-filter"),
+            IncludeDisabled = cl.Flag("include-disabled"),
+        };
+        if (!query.IsEmpty || cl.Flag("ad-all"))
+        {
+            names.AddRange(new ActiveDirectoryLookup().FindComputers(query));
+        }
+        return TargetList.Build(names);
+    }
+
+    /// <summary>opendeploy targets ...: shows which computers a set of options selects.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static int Targets(CommandLine cl)
+    {
+        var targets = ResolveTargets(cl, 1);
+        foreach (var t in targets)
+        {
+            Console.WriteLine(t);
+        }
+        Console.Error.WriteLine($"{targets.Count} computer(s).");
+        return 0;
     }
 
     private static readonly Lock PrintLock = new();

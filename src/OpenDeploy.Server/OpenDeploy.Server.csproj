@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>opendeploy-server</AssemblyName>
+    <RootNamespace>OpenDeploy.Server</RootNamespace>
+    <Description>OpenDeploy Server: the Windows service that runs deployments and serves the console.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenDeploy.Engine\OpenDeploy.Engine.csproj" />
+    <ProjectReference Include="..\OpenDeploy.Client\OpenDeploy.Client.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The same small Service Control Manager host the runner uses -->
+    <Compile Include="..\OpenDeploy.Runner\ServiceHost.cs" Link="ServiceHost.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenDeploy.Server.Tests" />
+  </ItemGroup>
+</Project>

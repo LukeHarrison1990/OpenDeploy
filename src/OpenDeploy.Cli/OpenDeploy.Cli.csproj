@@ -10,5 +10,6 @@
   <ItemGroup>
     <ProjectReference Include="..\OpenDeploy.Core\OpenDeploy.Core.csproj" />
     <ProjectReference Include="..\OpenDeploy.Engine\OpenDeploy.Engine.csproj" />
+    <ProjectReference Include="..\OpenDeploy.Client\OpenDeploy.Client.csproj" />
   </ItemGroup>
 </Project>

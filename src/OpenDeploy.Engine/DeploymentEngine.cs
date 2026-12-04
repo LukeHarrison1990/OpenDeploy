@@ -10,6 +10,9 @@ public sealed class DeploymentEngine(
     EngineTimings? timings = null,
     TimeProvider? time = null)
 {
+    /// <summary>A new deployment ID: 32 hex characters; the first 8 are shown to people.</summary>
+    public static string NewRunId() => Guid.NewGuid().ToString("N");
+
     private readonly EngineTimings _timings = timings ?? new EngineTimings();
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -21,7 +24,7 @@ public sealed class DeploymentEngine(
         CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(options.ThrottleLimit, 1);
-        var runId = Guid.NewGuid().ToString("N");
+        var runId = options.RunId ?? NewRunId();
         var started = _time.GetLocalNow();
         var timeout = options.TimeoutMinutes > 0 ? options.TimeoutMinutes : package.Package.Definition.Options.TimeoutMinutes ?? 120;
         var sync = new object();

@@ -206,6 +206,16 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public void Active_Directory_filters()
+    {
+        string Resolve(string g) => $"CN={g},OU=Groups,DC=contoso,DC=com";
+        Assert.Equal("(&(objectCategory=computer)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))",
+            ActiveDirectoryLookup.BuildFilter(new DirectoryQuery(), Resolve));
+        Assert.Equal("(&(objectCategory=computer)(memberOf:1.2.840.113556.1.4.1941:=CN=Finance \\28UK\\29,OU=Groups,DC=contoso,DC=com)(name=FIN-*))",
+            ActiveDirectoryLookup.BuildFilter(new DirectoryQuery { Group = "Finance (UK)", Filter = "name=FIN-*", IncludeDisabled = true }, Resolve));
+    }
+
+    [Fact]
     public void Target_lists_merge_names_and_files()
     {
         var file = _dir.Combine("targets.txt");
