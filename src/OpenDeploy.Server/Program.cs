@@ -6,7 +6,7 @@ using OpenDeploy.Server;
 // opendeploy-server.exe
 //   (no arguments)             started by Windows as the OpenDeploy service
 //   run [--endpoint <name>]    run in this window instead, for testing (Ctrl+C stops)
-//   install [--account DOMAIN\user] [--allow <account or group>]...
+//   install [--account DOMAIN\user | user@domain] [--allow <account or group>]...
 //                              install and start the service (as administrator)
 //   uninstall                  stop and remove the service
 
@@ -96,11 +96,19 @@ static void Usage() => Console.WriteLine("""
 static int Install(OpenDeployPaths paths, string? account, List<string> allow)
 {
     var exe = Environment.ProcessPath ?? throw new InvalidOperationException("Can't tell where opendeploy-server.exe is.");
+    // Check every name before asking for anything, so a typo doesn't half-install.
+    account = account is null ? null : ServiceInstaller.ResolveAccount(account);
+    for (var i = 0; i < allow.Count; i++)
+    {
+        allow[i] = ServiceInstaller.ResolveAccount(allow[i], "account or group");
+    }
+
     string? password = null;
     if (account is not null)
     {
         Console.Write($"Password for {account}: ");
         password = ReadPassword();
+        ServiceInstaller.CheckPassword(account, password);
     }
 
     // The installing administrator can always use the console, elevated or not.

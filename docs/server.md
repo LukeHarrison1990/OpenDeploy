@@ -10,7 +10,7 @@ Run as administrator, from the folder that holds `opendeploy-server.exe` and the
 .\opendeploy-server install --account CONTOSO\svc-deploy
 ```
 
-You'll be asked for the account's password. The account:
+The account can be given as `DOMAIN\name` (the domain's short name, as `whoami` shows it), `name@domain.com`, or `.\name` for a local account. The installer checks that it exists before asking for its password, then checks the password, so a typo can't leave a half-installed service. The account:
 
 - needs to be a **local administrator on the computers you deploy to**, usually through a domain group in each PC's Administrators group;
 - is given the **Log on as a service** right automatically;

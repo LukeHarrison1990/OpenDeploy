@@ -100,6 +100,62 @@ internal static partial class ServiceInstaller
         }
     }
 
+    /// <summary>
+    /// Finds an account or group in Windows or Active Directory and returns its full
+    /// DOMAIN\name form. Accepts DOMAIN\name, name@domain and .\name (this computer).
+    /// </summary>
+    public static string ResolveAccount(string account, string role = "account")
+    {
+        var name = account.StartsWith(@".\", StringComparison.Ordinal) ? Environment.MachineName + account[1..] : account;
+        try
+        {
+            var sid = (SecurityIdentifier)new NTAccount(name).Translate(typeof(SecurityIdentifier));
+            return ((NTAccount)sid.Translate(typeof(NTAccount))).Value;
+        }
+        catch (IdentityNotMappedException)
+        {
+            var domain = Environment.UserDomainName;
+            throw new InvalidOperationException(
+                $"Couldn't find the {role} '{account}' in Windows or Active Directory. Check that it exists and is spelt correctly. " +
+                $"Use the domain's short name, as 'whoami' shows it (e.g. {domain}\\{(role == "account" ? "svc-opendeploy" : "IT Team")}), " +
+                $"or the name@domain form.");
+        }
+        catch (SystemException ex) when (ex is not InvalidOperationException)
+        {
+            throw new InvalidOperationException($"Couldn't look up the {role} '{account}': {ex.Message} Is this computer able to reach a domain controller?", ex);
+        }
+    }
+
+    /// <summary>Checks the password by asking Windows to sign the account in (a network logon, so nothing is cached).</summary>
+    public static void CheckPassword(string account, string password)
+    {
+        var slash = account.IndexOf('\\', StringComparison.Ordinal);
+        var domain = slash > 0 ? account[..slash] : null;
+        var user = slash > 0 ? account[(slash + 1)..] : account;
+        if (LogonUserW(user, domain, password, Logon32LogonNetwork, Logon32ProviderDefault, out var token))
+        {
+            CloseHandle(token);
+            return;
+        }
+        var code = Marshal.GetLastPInvokeError();
+        var reason = code switch
+        {
+            1385 => null, // Correct password; the account just isn't allowed network logons here, which the service doesn't need.
+            1326 => "the password is wrong",
+            1327 => "the account has a restriction (e.g. allowed workstations) that stops it signing in here",
+            1328 => "the account isn't allowed to sign in at this time of day",
+            1330 => "the password has expired",
+            1331 => "the account is disabled",
+            1793 => "the account has expired",
+            1909 => "the account is locked out",
+            _ => new Win32Exception(code).Message,
+        };
+        if (reason is not null)
+        {
+            throw new InvalidOperationException($"Couldn't sign in as {account}: {reason}. Nothing was installed.");
+        }
+    }
+
     private static void GrantLogonAsService(string account)
     {
         var sid = (SecurityIdentifier)new NTAccount(account).Translate(typeof(SecurityIdentifier));
@@ -182,6 +238,17 @@ internal static partial class ServiceInstaller
         public ushort MaximumLength;
         public nint Buffer;
     }
+
+    private const int Logon32LogonNetwork = 3;
+    private const int Logon32ProviderDefault = 0;
+
+    [LibraryImport("advapi32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool LogonUserW(string user, string? domain, string password, int logonType, int logonProvider, out nint token);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseHandle(nint handle);
 
     [LibraryImport("advapi32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     private static partial nint OpenSCManagerW(string? machineName, string? databaseName, uint desiredAccess);
