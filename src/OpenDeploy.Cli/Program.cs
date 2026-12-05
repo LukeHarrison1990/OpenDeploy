@@ -64,6 +64,11 @@ static async Task<int> Run(CommandLine cl, CancellationToken ct)
         case ("package", "validate"):
             return PackageCommands.Validate(paths, cl.Required(2, "package name"));
 
+        case ("group", "list"):
+            return GroupCommands.List(paths);
+        case ("group", "show"):
+            return GroupCommands.Show(paths, cl.Required(2, "group name"));
+
         case ("deploy", _) when cl.Flag("server"):
             return await ServerCommands.Deploy(cl, ct).ConfigureAwait(false);
         case ("server", "status"):

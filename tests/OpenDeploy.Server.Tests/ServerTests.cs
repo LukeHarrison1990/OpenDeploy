@@ -150,6 +150,39 @@ public sealed class ServerTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task Saves_and_deploys_package_groups()
+    {
+        var bye = Repo.Create("Bye");
+        bye.Definition.Steps.Add(new PackageStep { Name = "Say bye", Type = StepTypes.Command, Command = "echo bye" });
+        PackageRepository.Save(bye.Directory, bye.Definition);
+
+        Assert.Empty(await Client.GetGroupsAsync());
+        var saved = await Client.SaveGroupAsync(new GroupSave("Starter", "New PCs", ["hello", "BYE"], true));
+        Assert.Equal(new[] { "Hello", "Bye" }, saved.Packages); // exact names
+        Assert.Empty(saved.Problems);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ServerException>(() => Client.SaveGroupAsync(new GroupSave("starter", null, ["Hello"], false)))).StatusCode);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ServerException>(() => Client.SaveGroupAsync(new GroupSave("X", null, ["Nope"], false)))).StatusCode);
+
+        // Deploy the group: both packages run, in order; the record names the group.
+        var started = await Client.StartDeploymentAsync(new DeploymentRequest(null, new TargetQuery(["PC1"]), Group: "starter"));
+        var view = await WaitForCompletion(started.Id);
+        Assert.Equal("Starter", view.Summary.Package);
+        Assert.Equal(new[] { "Hello", "Bye" }, view.Summary.Packages);
+        Assert.Equal(new[] { "Hello", "Bye" }, view.Targets[0].Steps.Select(st => st.Package));
+
+        // A one-off set of packages.
+        started = await Client.StartDeploymentAsync(new DeploymentRequest(null, new TargetQuery(["PC1"]), Packages: ["Bye", "Hello"]));
+        view = await WaitForCompletion(started.Id);
+        Assert.Equal("Bye + Hello", view.Summary.Package);
+
+        saved = await Client.SaveGroupAsync(new GroupSave("Leavers", null, ["Bye"], false, OldName: "Starter"));
+        Assert.Equal("Leavers", Assert.Single(await Client.GetGroupsAsync()).Name);
+        await Client.DeleteGroupAsync("leavers");
+        Assert.Empty(await Client.GetGroupsAsync());
+        Assert.Equal(404, (await Assert.ThrowsAsync<ServerException>(() => Client.DeleteGroupAsync("leavers"))).StatusCode);
+    }
+
+    [Fact]
     public async Task Shows_live_progress_and_can_cancel()
     {
         Host("SLOW").Processes.Delay = TimeSpan.FromSeconds(20);
@@ -177,6 +210,26 @@ public sealed class ServerTests : IAsyncLifetime, IDisposable
         var names = await Client.ResolveTargetsAsync(new TargetQuery(["PC1"], new DirectoryQueryDto(Group: "Finance PCs")));
         Assert.Equal(new[] { "PC1", "pc10.contoso.com", "pc11.contoso.com" }, names);
         Assert.Equal("Finance PCs", _directory.LastQuery!.Group);
+    }
+
+    [Fact]
+    public async Task Browses_searches_and_expands_Active_Directory()
+    {
+        var top = Assert.Single(await Client.GetDirectoryChildrenAsync(null));
+        Assert.Equal(("contoso.com", "Domain", true), (top.Name, top.Kind, top.HasChildren));
+        var inside = await Client.GetDirectoryChildrenAsync(top.DistinguishedName);
+        Assert.Equal(new[] { "Workstations", "Lab PCs" }, inside.Select(i => i.Name));
+        Assert.False(inside[1].HasChildren); // groups are added, not opened
+        var pcs = await Client.GetDirectoryChildrenAsync(inside[0].DistinguishedName);
+        Assert.True(pcs.Single(p => p.Name == "PC-OLD").Disabled);
+
+        Assert.Equal("PC-001", Assert.Single(await Client.SearchDirectoryAsync("001")).Name);
+
+        var names = await Client.GetDirectoryComputersAsync(new DirectoryComputersRequest(
+            [new DirectoryRef(inside[0].DistinguishedName, "OU"), new DirectoryRef(inside[1].DistinguishedName, "Group"), new DirectoryRef(pcs[0].DistinguishedName, "Computer")]));
+        Assert.Equal(new[] { "lab-01.contoso.com", "lab-02.contoso.com", "pc-001.contoso.com" }, names);
+        names = await Client.GetDirectoryComputersAsync(new DirectoryComputersRequest([new DirectoryRef(inside[0].DistinguishedName, "OU")], IncludeDisabled: true));
+        Assert.Equal(new[] { "pc-001.contoso.com", "pc-old.contoso.com" }, names);
     }
 
     [Fact]
@@ -220,5 +273,36 @@ public sealed class ServerTests : IAsyncLifetime, IDisposable
             LastQuery = query;
             return Computers;
         }
+
+        // A small domain: an OU with two computers (one disabled) and a group of lab PCs.
+        private const string Domain = "DC=contoso,DC=com";
+        private const string Ou = "OU=Workstations," + Domain;
+        private const string Lab = "CN=Lab PCs,OU=Groups," + Domain;
+        private static readonly DirectoryItem[] Items =
+        [
+            new("contoso.com", Domain, DirectoryKinds.Domain),
+            new("Workstations", Ou, DirectoryKinds.OrganizationalUnit),
+            new("Lab PCs", Lab, DirectoryKinds.Group),
+            new("PC-001", "CN=PC-001," + Ou, DirectoryKinds.Computer, "pc-001.contoso.com"),
+            new("PC-OLD", "CN=PC-OLD," + Ou, DirectoryKinds.Computer, "pc-old.contoso.com", Disabled: true),
+        ];
+
+        public IReadOnlyList<DirectoryItem> Children(string? parentDistinguishedName) => parentDistinguishedName switch
+        {
+            null => [Items[0]],
+            Domain => [Items[1], Items[2]],
+            Ou => [Items[3], Items[4]],
+            _ => [],
+        };
+
+        public IReadOnlyList<DirectoryItem> Search(string text) =>
+            [.. Items.Skip(1).Where(i => i.Name.Contains(text, StringComparison.OrdinalIgnoreCase))];
+
+        public IReadOnlyList<string> ComputersIn(string distinguishedName, string kind, bool includeDisabled) => kind switch
+        {
+            DirectoryKinds.Computer => [Items.Single(i => i.DistinguishedName == distinguishedName).DnsName!],
+            DirectoryKinds.Group => ["lab-01.contoso.com", "lab-02.contoso.com"],
+            _ => [.. Items.Where(i => i.Kind == DirectoryKinds.Computer && (includeDisabled || !i.Disabled)).Select(i => i.DnsName!)],
+        };
     }
 }

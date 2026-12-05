@@ -13,6 +13,8 @@ internal static class Output
           package new <name> [--description <text>]
                                              Create an empty package
           package validate <name>            Check a package is ready to deploy
+          group list                         List package groups (make them in the console)
+          group show <name>                  A group's packages, in order, and any problems
 
         Package library (WinGet community repository)
           library popular [filter]           List the curated popular packages
@@ -31,7 +33,9 @@ internal static class Output
 
         Deploying (run as an account that is a local administrator on the computers)
           deploy <package> <computer>... [options]
-                                             Push a package to computers over ADMIN$
+          deploy --group <group> <computer>... [options]
+                                             Push a package, or a group's packages in order,
+                                             to computers over ADMIN$
               --file <path>                    Also deploy to the computers listed in a file
               --ad-ou <distinguished name>     Also computers in an OU (and its sub-OUs)
               --ad-group <name>                Also members of a group (nested groups count)

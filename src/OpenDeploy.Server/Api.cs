@@ -27,7 +27,44 @@ internal static class Api
 
         api.MapPost("/targets/resolve", (TargetQuery query) => ResolveTargets(query, directory));
 
-        api.MapPost("/deployments", (DeploymentRequest request, DeploymentManager deployments) =>
+        api.MapGet("/directory", (string? parent) => RequireDirectory(directory).Children(parent).Select(ItemView));
+
+        api.MapGet("/directory/search", (string q) => RequireDirectory(directory).Search(q).Select(ItemView));
+
+        api.MapPost("/directory/computers", (DirectoryComputersRequest request) =>
+        {
+            var lookup = RequireDirectory(directory);
+            var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in request.Items)
+            {
+                names.UnionWith(lookup.ComputersIn(item.DistinguishedName, item.Kind, request.IncludeDisabled));
+            }
+            return names.ToList();
+        });
+
+        api.MapGet("/groups", (GroupRepository groups, PackageRepository repo) => groups.List().Select(g => GroupView(g, repo)));
+
+        api.MapGet("/groups/{name}", (string name, GroupRepository groups, PackageRepository repo) => GroupView(groups.Get(name), repo));
+
+        api.MapPut("/groups", (GroupSave save, GroupRepository groups, PackageRepository repo) =>
+        {
+            var group = new PackageGroup
+            {
+                Name = save.Name,
+                Description = save.Description,
+                Packages = [.. save.Packages.Select(p => repo.Get(p).Name)], // each must exist; use its exact name
+                ContinueAfterFailure = save.ContinueAfterFailure,
+            };
+            return GroupView(groups.Save(group, save.OldName), repo);
+        });
+
+        api.MapDelete("/groups/{name}", (string name, GroupRepository groups) =>
+        {
+            groups.Delete(name);
+            return Results.NoContent();
+        });
+
+        api.MapPost("/deployments", (DeploymentRequest request, DeploymentManager deployments, GroupRepository groups) =>
         {
             if (runners is null)
             {
@@ -41,7 +78,20 @@ internal static class Api
                 RebootTimeoutMinutes = Math.Clamp(request.RebootTimeoutMinutes ?? 20, 1, 240),
                 KeepRemoteFiles = request.KeepRemoteFiles,
             };
-            var started = deployments.Start(request.Package, targets, options);
+            DeploymentStarted started;
+            if (!string.IsNullOrWhiteSpace(request.Group))
+            {
+                var group = groups.Get(request.Group);
+                started = deployments.Start(group.Packages, group.Name, group.ContinueAfterFailure, targets, options);
+            }
+            else if (request.Packages is { Count: > 0 } packages)
+            {
+                started = deployments.Start(packages, null, request.ContinueAfterFailure, targets, options);
+            }
+            else
+            {
+                started = deployments.Start(request.Package ?? throw new ArgumentException("Choose a package or group to deploy."), targets, options);
+            }
             return Results.Accepted($"/api/deployments/{started.Id}", started);
         });
 
@@ -96,4 +146,12 @@ internal static class Api
             files,
             new PackageValidator(repo).Validate(package));
     }
+
+    private static GroupView GroupView(PackageGroup g, PackageRepository repo) =>
+        new(g.Name, g.Description, g.Packages, g.ContinueAfterFailure, GroupRepository.Problems(g, repo));
+
+    private static IDirectoryLookup RequireDirectory(IDirectoryLookup? directory) =>
+        directory ?? throw new PlatformNotSupportedException("Browsing Active Directory needs the server to run on Windows.");
+
+    private static DirectoryItemView ItemView(DirectoryItem i) => new(i.Name, i.DistinguishedName, i.Kind, i.DnsName, i.Disabled, i.HasChildren);
 }

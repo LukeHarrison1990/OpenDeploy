@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using OpenDeploy.Client;
 
 namespace OpenDeploy.Presentation;
@@ -24,9 +25,12 @@ public sealed class MainViewModel : ObservableObject
         Library = new LibraryViewModel(session, RefreshPackagesAsync);
         Deployments = new DeploymentsViewModel(session, DeployAsync);
         RefreshCommand = new AsyncCommand(RefreshAsync);
-        DeployCommand = new AsyncCommand(() => DeployAsync(_screen == Screen.Packages ? Packages.Selected?.Name : null, null), () => Session.IsConnected);
+        DeployCommand = new AsyncCommand(() => _screen == Screen.Packages && Packages.Selected is not null
+            ? Packages.DeployCommand.ExecuteAsync()
+            : DeployAsync(null, null), () => Session.IsConnected);
         OpenDataFolderCommand = new Command(() => Session.Ui.Open(Session.Status!.DataRoot), () => Session.Status is not null);
         HelpCommand = new Command(() => Session.Ui.Open(HelpUrl));
+        Deployments.Finished += (_, row) => _ = AddNoticeAsync(row.Id);
         Session.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(Session.IsConnected) or nameof(Session.Status))
@@ -46,6 +50,12 @@ public sealed class MainViewModel : ObservableObject
     public DeploymentsViewModel Deployments { get; }
 
     public AsyncCommand RefreshCommand { get; }
+
+    /// <summary>Messages about finished deployments, newest first.</summary>
+    public ObservableCollection<Notice> Notices { get; } = [];
+
+    /// <summary>Raised when a notice is added, so the window can flash if it's in the background.</summary>
+    public event EventHandler<Notice>? NoticeAdded;
 
     public AsyncCommand DeployCommand { get; }
 
@@ -157,6 +167,33 @@ public sealed class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(RunningText));
     }
 
+    /// <summary>Tells the person how a deployment went, once it has finished.</summary>
+    private async Task AddNoticeAsync(string id)
+    {
+        DeploymentView? view = null;
+        await Session.RunQuietlyAsync(async () => view = await Session.Server.GetDeploymentAsync(id).ConfigureAwait(true)).ConfigureAwait(true);
+        if (view is null || Notices.Any(n => n.DeploymentId == id))
+        {
+            return;
+        }
+        var notice = Notice.For(view, ShowNoticeAsync, n => Notices.Remove(n));
+        Notices.Insert(0, notice);
+        while (Notices.Count > 3)
+        {
+            Notices.RemoveAt(Notices.Count - 1);
+        }
+        NoticeAdded?.Invoke(this, notice);
+    }
+
+    private async Task ShowNoticeAsync(Notice notice)
+    {
+        Notices.Remove(notice);
+        Screen = Screen.Deployments;
+        await Session.RunQuietlyAsync(() => Deployments.LoadAsync(notice.DeploymentId)).ConfigureAwait(true);
+        // Start with the first computer that had a problem.
+        Deployments.SelectedTarget = Deployments.Targets.FirstOrDefault(t => t.Status is "Failed" or "Cancelled" or "Offline") ?? Deployments.SelectedTarget;
+    }
+
     private async Task RefreshPackagesAsync()
     {
         await Session.RunAsync("Loading packages", Packages.LoadAsync).ConfigureAwait(true);
@@ -164,7 +201,7 @@ public sealed class MainViewModel : ObservableObject
     }
 
     /// <summary>Opens the Deploy dialog; if a deployment starts, shows it on the Deployments screen.</summary>
-    private async Task DeployAsync(string? package, IReadOnlyList<string>? computers)
+    private async Task DeployAsync(DeploySelection? selection, IReadOnlyList<string>? computers)
     {
         var names = Packages.All.Select(p => p.Name).ToList();
         if (names.Count == 0)
@@ -172,8 +209,13 @@ public sealed class MainViewModel : ObservableObject
             Session.Ui.ShowMessage("There are no packages yet. Import one from the Package Library first.", "Deploy");
             return;
         }
-        var dialog = new DeployViewModel(Session, names, package, computers);
-        if (!Session.Ui.ShowDialog(dialog) || dialog.StartedId is null)
+        var dialog = new DeployViewModel(Session, names, Packages.Groups, selection, computers);
+        var ok = Session.Ui.ShowDialog(dialog);
+        if (dialog.GroupsChanged)
+        {
+            await Session.RunQuietlyAsync(Packages.LoadAsync).ConfigureAwait(true);
+        }
+        if (!ok || dialog.StartedId is null)
         {
             return;
         }

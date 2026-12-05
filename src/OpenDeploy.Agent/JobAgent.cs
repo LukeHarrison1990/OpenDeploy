@@ -38,6 +38,7 @@ public sealed class JobAgent(ITargetSystem system, IProcessRunner processes, Tim
             }
 
             var anyFailed = false;
+            result.FailedUnits.AddRange(job.FailedUnits);
             for (var i = job.StartAtStep; i < job.Steps.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
@@ -45,9 +46,17 @@ public sealed class JobAgent(ITargetSystem system, IProcessRunner processes, Tim
                 log.Write($"Step {i + 1}/{job.Steps.Count}: {step.Name} [{step.Type}]");
                 WriteAtomic(Path.Combine(jobDirectory, JobFiles.Progress), ProtocolJson.Serialize(new RunProgress { Step = i + 1, Total = job.Steps.Count, Name = step.Name }));
 
-                var sr = new StepResult { Index = i, Name = step.Name, Type = step.Type, StartTime = _time.GetLocalNow() };
+                var sr = new StepResult { Index = i, Name = step.Name, Package = step.Package, Type = step.Type, StartTime = _time.GetLocalNow() };
                 result.Steps.Add(sr);
                 var sw = Stopwatch.StartNew();
+
+                if (result.FailedUnits.Contains(step.Unit))
+                {
+                    sr.Status = StepStatus.Skipped;
+                    sr.Message = "Skipped because an earlier step of this package failed";
+                    log.Write("  skipped: an earlier step of this package failed");
+                    continue;
+                }
 
                 var cr = await _conditions.EvaluateAllAsync(step.Conditions, ct).ConfigureAwait(false);
                 if (!cr.Passed)
@@ -112,8 +121,17 @@ public sealed class JobAgent(ITargetSystem system, IProcessRunner processes, Tim
                     anyFailed = true;
                     if (!step.ContinueOnError)
                     {
+                        var error = $"Step {i + 1} '{step.Name}'{(step.Package is null ? string.Empty : $" of {step.Package}")} failed: {sr.Message}";
+                        if (job.ContinueAfterFailure)
+                        {
+                            // Skip the rest of this package; carry on with the next one.
+                            result.FailedUnits.Add(step.Unit);
+                            result.PackageErrors.Add(error);
+                            log.Write("  carrying on with the next package");
+                            continue;
+                        }
                         result.Status = RunStatus.Failed;
-                        result.Error = $"Step {i + 1} '{step.Name}' failed: {sr.Message}";
+                        result.Error = error;
                         break;
                     }
                 }
@@ -121,7 +139,15 @@ public sealed class JobAgent(ITargetSystem system, IProcessRunner processes, Tim
 
             if (result.Status == RunStatus.Running)
             {
-                result.Status = anyFailed ? RunStatus.Warning : RunStatus.Success;
+                result.Status = result.FailedUnits.Count > 0 ? RunStatus.Failed
+                    : anyFailed ? RunStatus.Warning
+                    : RunStatus.Success;
+                if (result.FailedUnits.Count > 0)
+                {
+                    result.Error = result.PackageErrors.Count > 0
+                        ? RunResult.Describe(result.PackageErrors)
+                        : "A package failed before the computer restarted.";
+                }
             }
             return result;
         }

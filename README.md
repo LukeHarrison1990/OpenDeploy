@@ -8,6 +8,8 @@ Free, open-source software deployment for Windows networks. Push installers to m
 
 - **Agentless push.** OpenDeploy copies a small runner to each computer over the `ADMIN$` share, runs the package as SYSTEM through a temporary service, then removes everything. There's no WinRM and no software to install on targets first.
 - **Packages with real logic.** Multiple steps (install, command, PowerShell, file copy, uninstall, restart and resume, message, nested package), conditions on the package or on any step, success codes, timeouts and error handling.
+- **Groups of packages.** Deploy several packages in one go, in order (say, everything a new starter's PC needs), and if one fails on a computer the rest still run, and the console tells you which failed where. Save them as a group to reuse.
+- **Targets from Active Directory.** Browse the domain's OUs, groups and computers, or search it, and add a whole OU or group at once.
 - **A package library that stays current.** Pick an app from the WinGet repository and OpenDeploy downloads the vendor's installer, checks its SHA256 hash, works out the silent switches, and adds a check that skips computers already up to date. Your own changes survive updates.
 - **Plain files you can read.** Each package is a folder with a `package.yaml` and its installers. You can keep them in Git, diff them and edit them by hand.
 
@@ -22,7 +24,7 @@ Download `opendeploy-win-x64` from the latest build (**Actions** > **CI** > the 
 .\OpenDeployConsole
 ```
 
-Import packages from the **Package Library**, deploy them from **Packages**, and follow each computer's progress in **Deployments**. Deployments run in the server, so closing the console doesn't stop them.
+Import packages from the **Package Library**, deploy them (or a group of them) from **Packages**, and follow each computer's progress in **Deployments**. Deployments run in the server, so closing the console doesn't stop them.
 
 **From the command line,** in a terminal in that folder:
 

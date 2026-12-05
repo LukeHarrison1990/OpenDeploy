@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:local="clr-namespace:OpenDeploy.Desktop">
+                    xmlns:local="clr-namespace:OpenDeploy.Desktop"
+                    xmlns:p="clr-namespace:OpenDeploy.Presentation;assembly=OpenDeploy.Presentation">
 
     <local:BoolToVisibilityConverter x:Key="Visible"/>
 
@@ -296,4 +297,53 @@
         <Setter Property="Foreground" Value="#C53030"/>
         <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
+    <!-- Small square button with a Segoe MDL2 glyph, e.g. move up / down / remove -->
+    <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="Padding" Value="6,4"/>
+        <Setter Property="Margin" Value="3,0,0,0"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
+    <!-- An ordered list of packages (Deploy dialog and group editor) -->
+    <DataTemplate DataType="{x:Type p:PackageListEditor}">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddCommand}" Margin="6,0,0,0"/>
+                <TextBlock DockPanel.Dock="Left" Text="Add package" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,8,0"/>
+                <ComboBox ItemsSource="{Binding Available}" SelectedItem="{Binding ToAdd}"/>
+            </DockPanel>
+            <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0"
+                       Visibility="{Binding ShowFailureChoice, Converter={StaticResource Visible}}">
+                <TextBlock Text="If a package fails on a computer:" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <RadioButton Content="carry on with the next one (you'll be told)" IsChecked="{Binding ContinueAfterFailure}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                <RadioButton Content="stop there" IsChecked="{Binding StopOnFailure}" VerticalAlignment="Center"
+                             ToolTip="For packages that depend on the ones before them"/>
+            </WrapPanel>
+            <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" MinHeight="70">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="4,2"/>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Style="{StaticResource IconButton}" Content="&#xE70E;" Command="{Binding UpCommand}" ToolTip="Move up"/>
+                                <Button Style="{StaticResource IconButton}" Content="&#xE70D;" Command="{Binding DownCommand}" ToolTip="Move down"/>
+                                <Button Style="{StaticResource IconButton}" Content="&#xE711;" Command="{Binding RemoveCommand}" ToolTip="Remove"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Number}" Width="26" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                            <TextBlock Text="&#xE7B8;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Muted}" Margin="0,0,8,0"/>
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+    </DataTemplate>
 </ResourceDictionary>

@@ -42,11 +42,16 @@ internal sealed class TargetDeployer(
 
             var startAt = 0;
             var reboots = 0;
+            var packageErrors = new List<string>();
             while (true)
             {
                 var pass = await RunPassAsync(startAt, ct).ConfigureAwait(false);
                 result.Steps.AddRange(pass.Steps);
                 result.RebootRequired |= pass.RebootRequired;
+
+                // Packages that failed before a restart stay failed (and skipped) afterwards.
+                job.FailedUnits = [.. pass.FailedUnits.Distinct()];
+                packageErrors.AddRange(pass.PackageErrors);
 
                 if (pass.Status == RunStatus.RebootPending && pass.NextStep is { } next)
                 {
@@ -59,7 +64,8 @@ internal sealed class TargetDeployer(
                     continue;
                 }
                 result.Status = pass.Status;
-                result.Message = pass.Error;
+                // Every package that failed, before and after any restarts.
+                result.Message = packageErrors.Count > 0 ? RunResult.Describe(packageErrors) : pass.Error;
                 result.RebootRequired &= pass.Status != RunStatus.Skipped;
                 return result;
             }

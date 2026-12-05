@@ -4,59 +4,132 @@ using OpenDeploy.Core.Common;
 
 namespace OpenDeploy.Presentation;
 
-/// <summary>The Deploy dialog: a package, the computers to deploy it to, and options.</summary>
+/// <summary>The Deploy dialog: the packages (or a group) to deploy, the computers, and options.</summary>
 public sealed class DeployViewModel : DialogViewModel
 {
     private readonly Session _session;
-    private string? _package;
-    private PackageDetail? _detail;
+    private readonly Dictionary<string, PackageDetail?> _details = new(StringComparer.OrdinalIgnoreCase);
+    private List<GroupView> _groups;
+    private GroupView? _group;
+    private bool _settingGroup;
     private string _targetsText = string.Empty;
     private string _throttleText = "8";
     private string _timeoutText = string.Empty;
     private string _rebootTimeoutText = "20";
     private bool _keepFiles;
-    private int _detailVersion;
 
-    public DeployViewModel(Session session, IReadOnlyList<string> packages, string? package = null, IEnumerable<string>? computers = null)
+    public DeployViewModel(Session session, IReadOnlyList<string> packages, IReadOnlyList<GroupView>? groups = null,
+        DeploySelection? selection = null, IEnumerable<string>? computers = null)
     {
         _session = session;
-        Packages = packages;
+        _groups = [.. groups ?? []];
         if (computers is not null)
         {
             _targetsText = string.Join(Environment.NewLine, computers);
         }
+        Selection = new PackageListEditor(packages);
+        Selection.Changed += (_, _) => OnSelectionChanged();
         AddFromFileCommand = new Command(AddFromFile);
         AddFromDirectoryCommand = new Command(AddFromDirectory);
         ClearCommand = new Command(() => TargetsText = string.Empty, () => _targetsText.Length > 0);
-        DeployCommand = new AsyncCommand(DeployAsync, () => _package is not null && Computers.Count > 0 && !HasProblems);
-        Package = package is not null ? packages.FirstOrDefault(p => p.Equals(package, StringComparison.OrdinalIgnoreCase)) : null;
-    }
+        DeployCommand = new AsyncCommand(DeployAsync, () => Selection.Count > 0 && Computers.Count > 0 && !HasProblems);
+        SaveAsGroupCommand = new AsyncCommand(SaveAsGroupAsync, () => Selection.Count > 1 && _group is null);
 
-    public override string Title => "Deploy a package";
-
-    public IReadOnlyList<string> Packages { get; }
-
-    public string? Package
-    {
-        get => _package;
-        set
+        var named = selection?.Group is { } g ? _groups.FirstOrDefault(x => x.Name.Equals(g, StringComparison.OrdinalIgnoreCase)) : null;
+        if (named is not null && named.Packages.SequenceEqual(selection!.Packages, StringComparer.OrdinalIgnoreCase))
         {
-            if (Set(ref _package, value))
-            {
-                _ = LoadDetailAsync();
-            }
+            Group = named;
+        }
+        else if (selection is not null)
+        {
+            Selection.Replace(selection.Packages);
         }
     }
 
-    public string PackageInfo => _package is null
-        ? "Choose the package to deploy."
-        : _detail is null
-            ? string.Empty
-            : $"{(string.IsNullOrEmpty(_detail.Version) ? string.Empty : $"Version {_detail.Version}. ")}{Format.Count(_detail.Steps.Count, "step")}" +
-              (_detail.Conditions.Count > 0 ? ". Only runs where: " + string.Join("; ", _detail.Conditions) : ".");
+    public override string Title => "Deploy";
 
-    /// <summary>Why the package can't be deployed yet, if anything.</summary>
-    public string ProblemsText => _detail is { Problems.Count: > 0 } d ? "This package can't be deployed yet: " + string.Join(" ", d.Problems) : string.Empty;
+    /// <summary>The packages to deploy, in order.</summary>
+    public PackageListEditor Selection { get; }
+
+    public IReadOnlyList<GroupView> Groups => _groups;
+
+    /// <summary>A saved group to start from. Changing the list afterwards makes it a one-off.</summary>
+    public GroupView? Group
+    {
+        get => _group;
+        set
+        {
+            if (Set(ref _group, value) && value is not null)
+            {
+                _settingGroup = true;
+                Selection.Replace(value.Packages);
+                Selection.ContinueAfterFailure = value.ContinueAfterFailure;
+                _settingGroup = false;
+                OnSelectionChanged();
+            }
+            OnPropertyChanged(nameof(GroupNote));
+            OnPropertyChanged(nameof(IsGroup));
+        }
+    }
+
+    public bool HasGroups => _groups.Count > 0;
+
+    /// <summary>Deploying a saved group as it is.</summary>
+    public bool IsGroup => _group is not null;
+
+    public string GroupNote => _group is null
+        ? string.Empty
+        : $"Deploying the group '{_group.Name}'. Changing the list makes this a one-off deployment; the group stays as it is.";
+
+    /// <summary>The single package, when there's just one (for convenience).</summary>
+    public string? Package
+    {
+        get => Selection.Count == 1 ? Selection.Names[0] : null;
+        set
+        {
+            Group = null;
+            Selection.Replace(value is null ? [] : [value]);
+        }
+    }
+
+    public string PackageInfo
+    {
+        get
+        {
+            var names = Selection.Names;
+            if (names.Count == 0)
+            {
+                return "Add the package to deploy, or choose a group.";
+            }
+            var details = names.Select(n => _details.GetValueOrDefault(n)).ToList();
+            if (details.Any(d => d is null))
+            {
+                return Selection.SummaryText;
+            }
+            if (names.Count == 1)
+            {
+                var d = details[0]!;
+                return $"{(string.IsNullOrEmpty(d.Version) ? string.Empty : $"Version {d.Version}. ")}{Format.Count(d.Steps.Count, "step")}" +
+                       (d.Conditions.Count > 0 ? ". Only runs where: " + string.Join("; ", d.Conditions) : ".");
+            }
+            return $"{Selection.SummaryText.TrimEnd('.')}: {Format.Count(details.Sum(d => d!.Steps.Count), "step")} in all.";
+        }
+    }
+
+    /// <summary>Why the packages can't be deployed yet, if anything.</summary>
+    public string ProblemsText
+    {
+        get
+        {
+            var problems = Selection.Names
+                .Select(n => (Name: n, Detail: _details.GetValueOrDefault(n)))
+                .Where(x => x.Detail is { Problems.Count: > 0 })
+                .Select(x => (Selection.Count > 1 ? x.Name + ": " : string.Empty) + string.Join(" ", x.Detail!.Problems))
+                .ToList();
+            return problems.Count == 0 ? string.Empty
+                : (Selection.Count > 1 ? "Some packages can't be deployed yet. " : "This package can't be deployed yet: ") + string.Join(" ", problems);
+        }
+    }
 
     public bool HasProblems => ProblemsText.Length > 0;
 
@@ -114,11 +187,49 @@ public sealed class DeployViewModel : DialogViewModel
 
     public AsyncCommand DeployCommand { get; }
 
+    public AsyncCommand SaveAsGroupCommand { get; }
+
     /// <summary>The new deployment's ID, once started.</summary>
     public string? StartedId { get; private set; }
 
+    /// <summary>True if a group was saved from here (so the Packages screen should reload).</summary>
+    public bool GroupsChanged { get; private set; }
+
     public void AddComputers(IEnumerable<string> names) =>
         TargetsText = string.Join(Environment.NewLine, ComputerNames.Parse([_targetsText, .. names]));
+
+    private void OnSelectionChanged()
+    {
+        if (!_settingGroup && _group is not null &&
+            !(_group.Packages.SequenceEqual(Selection.Names, StringComparer.OrdinalIgnoreCase) && _group.ContinueAfterFailure == Selection.ContinueAfterFailure))
+        {
+            _group = null;
+            OnPropertyChanged(nameof(Group));
+            OnPropertyChanged(nameof(GroupNote));
+            OnPropertyChanged(nameof(IsGroup));
+        }
+        OnPropertyChanged(nameof(Package));
+        RaiseInfo();
+        _ = LoadDetailsAsync();
+    }
+
+    private void RaiseInfo()
+    {
+        OnPropertyChanged(nameof(PackageInfo));
+        OnPropertyChanged(nameof(ProblemsText));
+        OnPropertyChanged(nameof(HasProblems));
+    }
+
+    private async Task LoadDetailsAsync()
+    {
+        foreach (var name in Selection.Names.Where(n => !_details.ContainsKey(n)).ToList())
+        {
+            PackageDetail? detail = null;
+            await _session.RunQuietlyAsync(async () => detail = await _session.Server.GetPackageAsync(name).ConfigureAwait(true)).ConfigureAwait(true);
+            _details[name] = detail;
+            RaiseInfo();
+        }
+    }
 
     private void AddFromFile()
     {
@@ -157,27 +268,22 @@ public sealed class DeployViewModel : DialogViewModel
         }
     }
 
-    private async Task LoadDetailAsync()
+    private async Task SaveAsGroupAsync()
     {
-        var version = ++_detailVersion;
-        var name = _package;
-        PackageDetail? detail = null;
-        if (name is not null)
+        var editor = new GroupEditorViewModel(_session, Selection.Available, null, Selection.Names, Selection.ContinueAfterFailure);
+        if (_session.Ui.ShowDialog(editor) && editor.Saved is { } saved)
         {
-            await _session.RunQuietlyAsync(async () => detail = await _session.Server.GetPackageAsync(name).ConfigureAwait(true)).ConfigureAwait(true);
-        }
-        if (version == _detailVersion)
-        {
-            _detail = detail;
-            OnPropertyChanged(nameof(PackageInfo));
-            OnPropertyChanged(nameof(ProblemsText));
-            OnPropertyChanged(nameof(HasProblems));
+            GroupsChanged = true;
+            _groups = [.. _groups.Append(saved).OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase)];
+            OnPropertyChanged(nameof(Groups));
+            OnPropertyChanged(nameof(HasGroups));
+            Group = saved;
         }
     }
 
     private async Task DeployAsync()
     {
-        if (_package is null)
+        if (Selection.Count == 0)
         {
             return;
         }
@@ -188,13 +294,19 @@ public sealed class DeployViewModel : DialogViewModel
             return;
         }
         var computers = Computers;
-        if (computers.Count >= 50 && !_session.Ui.Confirm($"Deploy {_package} to {computers.Count} computers?", Title))
+        var what = _group?.Name ?? string.Join(" + ", Selection.Names);
+        if (computers.Count >= 50 && !_session.Ui.Confirm($"Deploy {what} to {computers.Count} computers?", Title))
         {
             return;
         }
-        var request = new DeploymentRequest(_package, new TargetQuery(computers), throttle, timeout, rebootTimeout, _keepFiles);
+        var targets = new TargetQuery(computers);
+        var request = _group is not null
+            ? new DeploymentRequest(null, targets, throttle, timeout, rebootTimeout, _keepFiles, Group: _group.Name)
+            : Selection.Count == 1
+                ? new DeploymentRequest(Selection.Names[0], targets, throttle, timeout, rebootTimeout, _keepFiles)
+                : new DeploymentRequest(null, targets, throttle, timeout, rebootTimeout, _keepFiles, Selection.Names, ContinueAfterFailure: Selection.ContinueAfterFailure);
         DeploymentStarted? started = null;
-        if (await _session.RunAsync($"Starting the deployment of {_package}", async () =>
+        if (await _session.RunAsync($"Starting the deployment of {what}", async () =>
                 started = await _session.Server.StartDeploymentAsync(request).ConfigureAwait(true)).ConfigureAwait(true) && started is not null)
         {
             StartedId = started.Id;
@@ -217,87 +329,5 @@ public sealed class DeployViewModel : DialogViewModel
         }
         _session.Ui.ShowMessage(string.Create(CultureInfo.CurrentCulture, $"'{label}' needs to be a whole number from {min} to {max}."), Title, MessageKind.Warning);
         return false;
-    }
-}
-
-/// <summary>Finds computers in Active Directory by OU, group membership or LDAP filter.</summary>
-public sealed class DirectoryPickerViewModel : DialogViewModel
-{
-    private readonly Session _session;
-    private string _searchBase = string.Empty;
-    private string _group = string.Empty;
-    private string _filter = string.Empty;
-    private bool _includeDisabled;
-    private IReadOnlyList<string> _results = [];
-    private string _countText = "Fill in one or more boxes, then click Find computers.";
-
-    public DirectoryPickerViewModel(Session session)
-    {
-        _session = session;
-        FindCommand = new AsyncCommand(FindAsync);
-        AddCommand = new Command(() => Close(true), () => _results.Count > 0);
-    }
-
-    public override string Title => "Add computers from Active Directory";
-
-    /// <summary>An OU's distinguished name, e.g. OU=Workstations,DC=contoso,DC=com.</summary>
-    public string SearchBase
-    {
-        get => _searchBase;
-        set => Set(ref _searchBase, value);
-    }
-
-    /// <summary>A group's name or distinguished name; nested groups count.</summary>
-    public string Group
-    {
-        get => _group;
-        set => Set(ref _group, value);
-    }
-
-    /// <summary>Extra LDAP filter, e.g. (name=LAB-*).</summary>
-    public string Filter
-    {
-        get => _filter;
-        set => Set(ref _filter, value);
-    }
-
-    public bool IncludeDisabled
-    {
-        get => _includeDisabled;
-        set => Set(ref _includeDisabled, value);
-    }
-
-    public IReadOnlyList<string> Results
-    {
-        get => _results;
-        private set => Set(ref _results, value);
-    }
-
-    public string CountText
-    {
-        get => _countText;
-        private set => Set(ref _countText, value);
-    }
-
-    public AsyncCommand FindCommand { get; }
-
-    public Command AddCommand { get; }
-
-    private async Task FindAsync()
-    {
-        static string? Blank(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
-        var all = Blank(_searchBase) is null && Blank(_group) is null && Blank(_filter) is null;
-        if (all && !_session.Ui.Confirm("Nothing is filled in, so this lists every enabled computer in the domain. Carry on?", Title))
-        {
-            return;
-        }
-        var query = new TargetQuery(null, new DirectoryQueryDto(Blank(_searchBase), Blank(_group), Blank(_filter), _includeDisabled, all));
-        List<string> found = [];
-        if (await _session.RunAsync("Searching Active Directory", async () =>
-                found = await _session.Server.ResolveTargetsAsync(query).ConfigureAwait(true)).ConfigureAwait(true))
-        {
-            Results = found;
-            CountText = found.Count == 0 ? "No computers matched." : $"Found {Format.Count(found.Count, "computer")}.";
-        }
     }
 }

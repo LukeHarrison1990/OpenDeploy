@@ -37,6 +37,7 @@ The list is kept in `C:\ProgramData\OpenDeploy\server.json`. Restart the service
 .\opendeploy server status
 .\opendeploy deploy "7-Zip" PC01 PC02 --server
 .\opendeploy deploy "Google Chrome" --ad-ou "OU=Workstations,DC=contoso,DC=com" --server
+.\opendeploy deploy --group "New starter PC" PC01 --server
 ```
 
 With `--server`, the command line hands the deployment over and follows its progress. Press Ctrl+C to stop watching; the deployment carries on. Deployments made either way appear in `opendeploy history`.
@@ -48,6 +49,7 @@ Everything is in `C:\ProgramData\OpenDeploy` (or `OPENDEPLOY_ROOT`):
 | Folder | What |
 |---|---|
 | `Packages` | Packages, shared with the command line and the console |
+| `Groups` | Package groups, one YAML file each |
 | `History` | One file per deployment |
 | `Logs` | `server-yyyyMMdd.log`, kept for 30 days |
 
@@ -63,9 +65,17 @@ The console and command line use a small JSON-over-HTTP API on the pipe. The cli
 |---|---|
 | `GET /api/status` | Version, computer, service account, data folder, running deployments |
 | `GET /api/packages` | All packages |
+| `GET /api/packages/{name}` | A package's steps and conditions in plain English, its files and any problems |
 | `GET /api/packages/{name}/problems` | What would stop a package deploying (empty when ready) |
+| `GET /api/groups` | Package groups, with their packages in order and any problems |
+| `GET /api/groups/{name}` | One package group |
+| `PUT /api/groups` | Saves a group (`oldName` renames one) |
+| `DELETE /api/groups/{name}` | Deletes a group (its packages are kept) |
 | `POST /api/targets/resolve` | Turns names and an Active Directory query into a list of computers |
-| `POST /api/deployments` | Starts a deployment; answers 202 with its ID |
+| `GET /api/directory?parent=` | What's inside a domain, OU or container (no parent: the domain) |
+| `GET /api/directory/search?q=` | Computers, groups and OUs whose name contains the text |
+| `POST /api/directory/computers` | Turns OUs, groups and computers into computer names (sub-OUs and nested groups count) |
+| `POST /api/deployments` | Starts a deployment of a package, several packages in order (`packages`), or a group (`group`); answers 202 with its ID |
 | `GET /api/deployments?last=50` | Running and recent deployments |
 | `GET /api/deployments/{id}` | One deployment: live status while running, full results afterwards |
 | `POST /api/deployments/{id}/cancel` | Cancels a running deployment |

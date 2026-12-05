@@ -13,14 +13,15 @@ namespace OpenDeploy.Presentation;
 public sealed class DeploymentsViewModel : ObservableObject
 {
     private readonly Session _session;
-    private readonly Func<string?, IReadOnlyList<string>?, Task> _deploy;
+    private readonly Func<DeploySelection?, IReadOnlyList<string>?, Task> _deploy;
     private DeploymentRow? _selected;
     private TargetRow? _selectedTarget;
     private StepRow? _selectedStep;
     private DeploymentView? _view;
     private int _loadVersion;
+    private Task _selectedLoad = Task.CompletedTask;
 
-    public DeploymentsViewModel(Session session, Func<string?, IReadOnlyList<string>?, Task> deploy)
+    public DeploymentsViewModel(Session session, Func<DeploySelection?, IReadOnlyList<string>?, Task> deploy)
     {
         _session = session;
         _deploy = deploy;
@@ -29,6 +30,9 @@ public sealed class DeploymentsViewModel : ObservableObject
     }
 
     public ObservableCollection<DeploymentRow> Items { get; } = [];
+
+    /// <summary>Raised when a deployment seen running has finished.</summary>
+    public event EventHandler<DeploymentRow>? Finished;
 
     public ObservableCollection<TargetRow> Targets { get; } = [];
 
@@ -51,7 +55,7 @@ public sealed class DeploymentsViewModel : ObservableObject
                 Targets.Clear();
                 SelectedTarget = null;
                 OnPropertyChanged(nameof(TargetsTitle));
-                _ = LoadSelectedAsync();
+                _selectedLoad = LoadSelectedAsync();
             }
         }
     }
@@ -107,6 +111,7 @@ public sealed class DeploymentsViewModel : ObservableObject
         if (select is not null && Items.FirstOrDefault(i => i.Id == select) is { } row)
         {
             Selected = row;
+            await _selectedLoad.ConfigureAwait(true);
         }
         else if (_selected is not null)
         {
@@ -129,11 +134,17 @@ public sealed class DeploymentsViewModel : ObservableObject
     {
         var byId = Items.ToDictionary(i => i.Id);
         var wanted = list.OrderByDescending(d => d.Started).ToList();
+        var finished = new List<DeploymentRow>();
         for (var i = 0; i < wanted.Count; i++)
         {
             if (byId.Remove(wanted[i].Id, out var row))
             {
+                var wasRunning = row.IsRunning;
                 row.Update(wanted[i]);
+                if (wasRunning && !row.IsRunning)
+                {
+                    finished.Add(row);
+                }
                 var at = Items.IndexOf(row);
                 if (at != i)
                 {
@@ -152,6 +163,10 @@ public sealed class DeploymentsViewModel : ObservableObject
                 Selected = null;
             }
             Items.Remove(gone);
+        }
+        foreach (var row in finished)
+        {
+            Finished?.Invoke(this, row);
         }
     }
 
@@ -239,7 +254,9 @@ public sealed class DeploymentsViewModel : ObservableObject
         }
     }
 
-    private Task RedeployAsync() => _deploy(_selected?.Package, RetryTargets);
+    private Task RedeployAsync() => _deploy(_selected is null ? null : _selected.Packages.Count > 1
+        ? new DeploySelection(_selected.Packages, _selected.Package) // may be a group's name
+        : new DeploySelection([_selected.Packages[0]]), RetryTargets);
 }
 
 /// <summary>A deployment in the list.</summary>
@@ -250,6 +267,11 @@ public sealed class DeploymentRow(DeploymentSummary summary) : ObservableObject
     public string Id => Summary.Id;
 
     public string Package => Summary.Package;
+
+    /// <summary>The packages deployed, in order.</summary>
+    public IReadOnlyList<string> Packages => Summary.Packages is { Count: > 0 } p ? p : [Summary.Package];
+
+    public string PackagesText => Packages.Count > 1 ? string.Join(", ", Packages) : string.Empty;
 
     public string Version => Summary.PackageVersion ?? string.Empty;
 
@@ -325,6 +347,8 @@ public sealed class StepRow(StepView view) : ObservableObject
     public int No => View.Index + 1;
 
     public string Name => View.Name;
+
+    public string Package => View.Package ?? string.Empty;
 
     public string Type => View.Type;
 

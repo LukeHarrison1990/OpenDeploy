@@ -103,6 +103,7 @@ public static partial class ServerApp
         var repository = new PackageRepository(settings.Paths);
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton(repository);
+        builder.Services.AddSingleton(new GroupRepository(settings.Paths.Groups));
         builder.Services.AddSingleton(new HistoryStore(settings.Paths));
         builder.Services.AddSingleton(new DeploymentEngine(hostFactory, runners ?? new RunnerFiles(string.Empty, string.Empty), services.Timings));
         builder.Services.AddSingleton<DeploymentManager>();

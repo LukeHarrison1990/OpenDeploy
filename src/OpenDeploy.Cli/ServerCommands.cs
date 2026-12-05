@@ -22,8 +22,9 @@ internal static class ServerCommands
 
     public static async Task<int> Deploy(CommandLine cl, CancellationToken ct)
     {
-        var package = cl.Required(1, "package name");
-        var names = new List<string>(OpenDeploy.Engine.TargetList.Build(cl.PositionalsFrom(2), cl.Option("file")));
+        var group = cl.Option("group");
+        var package = group is null ? cl.Required(1, "package name") : null;
+        var names = new List<string>(OpenDeploy.Engine.TargetList.Build(cl.PositionalsFrom(group is null ? 2 : 1), cl.Option("file")));
         var ad = new DirectoryQueryDto(cl.Option("ad-ou"), cl.Option("ad-group"), cl.Option("ad-filter"), cl.Flag("include-disabled"), cl.Flag("ad-all"));
         var useAd = ad.SearchBase is not null || ad.Group is not null || ad.Filter is not null || ad.All;
         var query = new TargetQuery(names, useAd ? ad : null);
@@ -35,7 +36,7 @@ internal static class ServerCommands
             throw new UsageException("No computers selected.");
         }
         var status = await client.GetStatusAsync(ct).ConfigureAwait(false);
-        Console.WriteLine($"Deploy '{package}' to {targets.Count} computer(s) through the OpenDeploy Server, as {status.Account}.");
+        Console.WriteLine($"Deploy {(group is null ? $"'{package}'" : $"the group '{group}'")} to {targets.Count} computer(s) through the OpenDeploy Server, as {status.Account}.");
         if (!cl.Flag("yes"))
         {
             Console.Write("Continue? [y/N] ");
@@ -47,7 +48,7 @@ internal static class ServerCommands
         }
 
         var started = await client.StartDeploymentAsync(new DeploymentRequest(package, new TargetQuery(targets),
-            ParseInt(cl.Option("throttle")), ParseInt(cl.Option("timeout")), ParseInt(cl.Option("reboot-timeout")), cl.Flag("keep-files")), ct).ConfigureAwait(false);
+            ParseInt(cl.Option("throttle")), ParseInt(cl.Option("timeout")), ParseInt(cl.Option("reboot-timeout")), cl.Flag("keep-files"), Group: group), ct).ConfigureAwait(false);
         Console.WriteLine($"Started deployment {started.Id[..8]}. Ctrl+C stops watching; the server carries on.");
 
         var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

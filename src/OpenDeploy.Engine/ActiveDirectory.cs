@@ -24,9 +24,39 @@ public sealed record DirectoryQuery
     public bool IsEmpty => string.IsNullOrWhiteSpace(SearchBase) && string.IsNullOrWhiteSpace(Group) && string.IsNullOrWhiteSpace(Filter);
 }
 
+/// <summary>Something in Active Directory that can be browsed to or added as a target.</summary>
+/// <param name="Kind">One of <see cref="DirectoryKinds"/>.</param>
+/// <param name="DnsName">For a computer, its DNS name (what's deployed to), if it has one.</param>
+public sealed record DirectoryItem(string Name, string DistinguishedName, string Kind, string? DnsName = null, bool Disabled = false)
+{
+    /// <summary>Domains, OUs and containers can be opened to see what's in them.</summary>
+    public bool HasChildren => Kind is DirectoryKinds.Domain or DirectoryKinds.OrganizationalUnit or DirectoryKinds.Container;
+}
+
+public static class DirectoryKinds
+{
+    public const string Domain = "Domain";
+    public const string OrganizationalUnit = "OU";
+    public const string Container = "Container";
+    public const string Group = "Group";
+    public const string Computer = "Computer";
+}
+
 public interface IDirectoryLookup
 {
     IReadOnlyList<string> FindComputers(DirectoryQuery query);
+
+    /// <summary>What's directly inside a domain, OU or container; with no parent, the domain itself.</summary>
+    IReadOnlyList<DirectoryItem> Children(string? parentDistinguishedName);
+
+    /// <summary>Computers, groups and OUs whose name contains the text.</summary>
+    IReadOnlyList<DirectoryItem> Search(string text);
+
+    /// <summary>
+    /// The computers an item stands for: a computer itself; every computer in a domain, OU or
+    /// container (and below it); every computer in a group (and its nested groups).
+    /// </summary>
+    IReadOnlyList<string> ComputersIn(string distinguishedName, string kind, bool includeDisabled);
 }
 
 /// <summary>Looks computers up in the domain the console or server is joined to. No RSAT needed.</summary>
@@ -51,6 +81,101 @@ public sealed class ActiveDirectoryLookup : IDirectoryLookup
         }
         return [.. names];
     }
+
+    private const string Browsable = "(|(objectCategory=organizationalUnit)(objectClass=container)(objectCategory=group)(objectCategory=computer))";
+    private const string NotAdvanced = "(!(showInAdvancedViewOnly=TRUE))";
+    private static readonly string[] ItemProperties = ["name", "distinguishedName", "objectClass", "dNSHostName", "userAccountControl"];
+
+    [SupportedOSPlatform("windows")]
+    public IReadOnlyList<DirectoryItem> Children(string? parentDistinguishedName)
+    {
+        if (string.IsNullOrWhiteSpace(parentDistinguishedName))
+        {
+            var nc = DefaultNamingContext();
+            return [new DirectoryItem(DomainName(nc), nc, DirectoryKinds.Domain)];
+        }
+        using var root = new DirectoryEntry("LDAP://" + parentDistinguishedName);
+        using var searcher = new DirectorySearcher(root, $"(&{Browsable}{NotAdvanced})", ItemProperties, SearchScope.OneLevel) { PageSize = 1000 };
+        return Sorted(searcher);
+    }
+
+    [SupportedOSPlatform("windows")]
+    public IReadOnlyList<DirectoryItem> Search(string text)
+    {
+        var t = LdapEscape(text.Trim());
+        if (t.Length == 0)
+        {
+            return [];
+        }
+        using var root = new DirectoryEntry("LDAP://" + DefaultNamingContext());
+        var filter = $"(&(|(objectCategory=organizationalUnit)(objectCategory=group)(objectCategory=computer))(name=*{t}*))";
+        using var searcher = new DirectorySearcher(root, filter, ItemProperties, SearchScope.Subtree) { SizeLimit = 200 };
+        return Sorted(searcher);
+    }
+
+    [SupportedOSPlatform("windows")]
+    public IReadOnlyList<string> ComputersIn(string distinguishedName, string kind, bool includeDisabled)
+    {
+        if (kind == DirectoryKinds.Computer)
+        {
+            using var entry = new DirectoryEntry("LDAP://" + distinguishedName);
+            var dns = entry.Properties["dNSHostName"].Value as string;
+            return [string.IsNullOrEmpty(dns) ? (string)entry.Properties["name"].Value! : dns];
+        }
+        return FindComputers(kind == DirectoryKinds.Group
+            ? new DirectoryQuery { Group = distinguishedName, IncludeDisabled = includeDisabled }
+            : new DirectoryQuery { SearchBase = distinguishedName, IncludeDisabled = includeDisabled });
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static string DefaultNamingContext()
+    {
+        using var rootDse = new DirectoryEntry("LDAP://RootDSE");
+        return rootDse.Properties["defaultNamingContext"].Value as string
+            ?? throw new InvalidOperationException("This computer isn't joined to an Active Directory domain.");
+    }
+
+    /// <summary>OUs and containers first, then groups, then computers; each by name.</summary>
+    [SupportedOSPlatform("windows")]
+    private static List<DirectoryItem> Sorted(DirectorySearcher searcher)
+    {
+        using var results = searcher.FindAll();
+        var items = new List<DirectoryItem>();
+        foreach (SearchResult r in results)
+        {
+            var classes = r.Properties["objectClass"].Cast<object>().Select(o => o.ToString()!).ToList();
+            var dns = r.Properties["dNSHostName"].Count > 0 ? r.Properties["dNSHostName"][0] as string : null;
+            var uac = r.Properties["userAccountControl"].Count > 0 ? Convert.ToInt32(r.Properties["userAccountControl"][0], System.Globalization.CultureInfo.InvariantCulture) : 0;
+            items.Add(new DirectoryItem(
+                (string)r.Properties["name"][0],
+                (string)r.Properties["distinguishedName"][0],
+                KindOf(classes),
+                dns,
+                (uac & 2) != 0));
+        }
+        return [.. items.OrderBy(i => Rank(i.Kind)).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    internal static string KindOf(IReadOnlyCollection<string> objectClasses) =>
+        objectClasses.Contains("computer", StringComparer.OrdinalIgnoreCase) ? DirectoryKinds.Computer
+        : objectClasses.Contains("group", StringComparer.OrdinalIgnoreCase) ? DirectoryKinds.Group
+        : objectClasses.Contains("organizationalUnit", StringComparer.OrdinalIgnoreCase) ? DirectoryKinds.OrganizationalUnit
+        : objectClasses.Contains("domainDNS", StringComparer.OrdinalIgnoreCase) ? DirectoryKinds.Domain
+        : DirectoryKinds.Container;
+
+    private static int Rank(string kind) => kind switch
+    {
+        DirectoryKinds.Domain or DirectoryKinds.OrganizationalUnit or DirectoryKinds.Container => 0,
+        DirectoryKinds.Group => 1,
+        _ => 2,
+    };
+
+    /// <summary>DC=contoso,DC=com → contoso.com.</summary>
+    internal static string DomainName(string distinguishedName) =>
+        string.Join('.', distinguishedName.Split(',')
+            .Select(p => p.Trim())
+            .Where(p => p.StartsWith("DC=", StringComparison.OrdinalIgnoreCase))
+            .Select(p => p[3..]));
 
     [SupportedOSPlatform("windows")]
     private static string ResolveGroup(string group)

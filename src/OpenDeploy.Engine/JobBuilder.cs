@@ -16,9 +16,11 @@ public static class JobBuilder
             PackageVersion = p.Version,
             StepTimeoutMinutes = p.Options.StepTimeoutMinutes ?? 60,
             Conditions = p.Conditions.Select(ToJob).ToList(),
+            ContinueAfterFailure = package.ContinueAfterFailure,
             Steps = package.Steps.Select(s => new JobStep
             {
                 Index = s.Index,
+                Unit = s.Unit,
                 Name = string.IsNullOrEmpty(s.Step.Name) ? s.Step.Type : s.Step.Name,
                 Type = s.Step.Type,
                 Package = s.PackageName,

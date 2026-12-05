@@ -65,6 +65,7 @@ public sealed class DeploymentEngine(
         {
             Id = runId,
             Package = package.Package.Name,
+            Packages = [.. package.PackageNames],
             PackageVersion = package.Package.Definition.Version,
             Started = started,
             Finished = _time.GetLocalNow(),

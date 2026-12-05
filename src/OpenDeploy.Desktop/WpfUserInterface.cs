@@ -47,6 +47,7 @@ internal sealed class WpfUserInterface : IUserInterface
         {
             DeployViewModel => new DeployWindow(),
             DirectoryPickerViewModel => new DirectoryWindow(),
+            GroupEditorViewModel => new GroupEditorWindow(),
             _ => throw new NotSupportedException($"No window for {dialog.GetType().Name}."),
         };
         window.DataContext = dialog;

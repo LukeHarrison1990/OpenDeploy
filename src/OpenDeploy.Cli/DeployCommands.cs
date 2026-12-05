@@ -11,25 +11,31 @@ internal static class DeployCommands
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public static async Task<int> Deploy(OpenDeployPaths paths, CommandLine cl, CancellationToken ct)
     {
-        var packageName = cl.Required(1, "package name");
-        var targets = ResolveTargets(cl, 2);
+        var repo = new PackageRepository(paths);
+        var groupName = cl.Option("group");
+        var group = groupName is null ? null : new GroupRepository(paths.Groups).Get(groupName);
+        var packages = group is null ? [repo.Get(cl.Required(1, "package name"))] : group.Packages.Select(repo.Get).ToList();
+        var targets = ResolveTargets(cl, group is null ? 2 : 1);
         if (targets.Count == 0)
         {
             throw new UsageException("Give the computers to deploy to, e.g. opendeploy deploy \"7-Zip\" PC01 PC02, --file computers.txt, or --ad-ou/--ad-group/--ad-filter.");
         }
 
-        var repo = new PackageRepository(paths);
-        var package = repo.Get(packageName);
-        var issues = new PackageValidator(repo).Validate(package);
-        if (issues.Count > 0)
+        var validator = new PackageValidator(repo);
+        foreach (var package in packages)
         {
-            Output.Error($"'{package.Name}' can't be deployed until these are fixed:");
-            foreach (var issue in issues)
+            var issues = validator.Validate(package);
+            if (issues.Count > 0)
             {
-                Console.Error.WriteLine($"  - {issue}");
+                Output.Error($"'{package.Name}' can't be deployed until these are fixed:");
+                foreach (var issue in issues)
+                {
+                    Console.Error.WriteLine($"  - {issue}");
+                }
+                return 1;
             }
-            return 1;
         }
+        var expanded = new PackageExpander(repo).ExpandMany(packages, group?.Name, group?.ContinueAfterFailure ?? false);
 
         var runners = RunnerFiles.Find(AppContext.BaseDirectory)
             ?? throw new InvalidOperationException(
@@ -45,7 +51,10 @@ internal static class DeployCommands
         };
 
         var preview = string.Join(", ", targets.Take(8)) + (targets.Count > 8 ? $" and {targets.Count - 8} more" : string.Empty);
-        Console.WriteLine($"Deploy '{package.Name}' {package.Definition.Version} to {targets.Count} computer(s): {preview}");
+        var what = group is null
+            ? $"'{packages[0].Name}' {packages[0].Definition.Version}"
+            : $"the group '{group.Name}' ({string.Join(", ", group.Packages)})";
+        Console.WriteLine($"Deploy {what} to {targets.Count} computer(s): {preview}");
         Console.WriteLine($"Running as {Environment.UserDomainName}\\{Environment.UserName}, {options.ThrottleLimit} at a time.");
         if (!cl.Flag("yes"))
         {
@@ -58,7 +67,6 @@ internal static class DeployCommands
             }
         }
 
-        var expanded = new PackageExpander(repo).Expand(package);
         var engine = new DeploymentEngine(name => new WindowsRemoteHost(name), runners);
         var progress = new Progress<TargetUpdate>(Print);
         var record = await engine.DeployAsync(expanded, targets, options, progress, ct).ConfigureAwait(false);

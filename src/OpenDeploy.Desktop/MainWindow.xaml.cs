@@ -1,5 +1,7 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Input;
 using System.Windows.Threading;
 using OpenDeploy.Presentation;
@@ -17,6 +19,7 @@ public partial class MainWindow : Window
         _model = model;
         DataContext = model;
         InitializeComponent();
+        _model.NoticeAdded += (_, _) => FlashIfInBackground();
         Loaded += async (_, _) =>
         {
             await _model.StartAsync().ConfigureAwait(true);
@@ -55,4 +58,40 @@ public partial class MainWindow : Window
             e.Handled = true;
         }
     }
+
+    /// <summary>When a deployment finishes and the console isn't in front, flash its taskbar button until it is.</summary>
+    private void FlashIfInBackground()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (IsActive || handle == 0)
+        {
+            return;
+        }
+        var info = new FlashInfo
+        {
+            Size = (uint)Marshal.SizeOf<FlashInfo>(),
+            Window = handle,
+            Flags = FlashAll | FlashUntilForeground,
+            Count = 0,
+            Timeout = 0,
+        };
+        _ = FlashWindowEx(ref info);
+    }
+
+    private const uint FlashAll = 3;
+    private const uint FlashUntilForeground = 12;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FlashInfo
+    {
+        public uint Size;
+        public nint Window;
+        public uint Flags;
+        public uint Count;
+        public uint Timeout;
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool FlashWindowEx(ref FlashInfo info);
 }

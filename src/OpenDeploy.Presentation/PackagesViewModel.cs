@@ -3,28 +3,38 @@ using OpenDeploy.Client;
 
 namespace OpenDeploy.Presentation;
 
-/// <summary>The Packages screen: your packages, a filter, and a preview of the selected one.</summary>
+/// <summary>What to deploy: one package, several in order, or a saved group (whose packages are listed too).</summary>
+public sealed record DeploySelection(IReadOnlyList<string> Packages, string? Group = null);
+
+/// <summary>The Packages screen: groups and packages, a filter, and a preview of the selected one.</summary>
 public sealed class PackagesViewModel : ObservableObject
 {
     private readonly Session _session;
-    private readonly Func<string?, IReadOnlyList<string>?, Task> _deploy;
-    private List<PackageRow> _all = [];
+    private readonly Func<DeploySelection?, IReadOnlyList<string>?, Task> _deploy;
+    private List<PackageListRow> _all = [];
+    private List<PackageSummary> _packages = [];
+    private List<GroupView> _groups = [];
     private string _filter = string.Empty;
-    private PackageRow? _selected;
+    private PackageListRow? _selected;
     private PackageDetail? _detail;
     private int _previewVersion;
 
-    public PackagesViewModel(Session session, Func<string?, IReadOnlyList<string>?, Task> deploy)
+    public PackagesViewModel(Session session, Func<DeploySelection?, IReadOnlyList<string>?, Task> deploy)
     {
         _session = session;
         _deploy = deploy;
-        DeployCommand = new AsyncCommand(() => _deploy(_selected?.Name, null), () => _selected is not null && _session.IsConnected);
+        DeployCommand = new AsyncCommand(() => _deploy(SelectionToDeploy(), null), () => _selected is not null && _session.IsConnected);
+        NewGroupCommand = new AsyncCommand(() => EditGroupAsync(null), () => _session.IsConnected && _packages.Count > 0);
+        EditGroupCommand = new AsyncCommand(() => EditGroupAsync((_selected as GroupRow)?.Group), () => _selected is GroupRow && _session.IsConnected);
+        DeleteGroupCommand = new AsyncCommand(DeleteGroupAsync, () => _selected is GroupRow && _session.IsConnected);
     }
 
-    public ObservableCollection<PackageRow> Items { get; } = [];
+    public ObservableCollection<PackageListRow> Items { get; } = [];
 
     /// <summary>Every package's summary, for the other screens.</summary>
-    public IReadOnlyList<PackageSummary> All => [.. _all.Select(r => r.Summary)];
+    public IReadOnlyList<PackageSummary> All => _packages;
+
+    public IReadOnlyList<GroupView> Groups => _groups;
 
     public string Filter
     {
@@ -38,7 +48,7 @@ public sealed class PackagesViewModel : ObservableObject
         }
     }
 
-    public PackageRow? Selected
+    public PackageListRow? Selected
     {
         get => _selected;
         set
@@ -52,50 +62,57 @@ public sealed class PackagesViewModel : ObservableObject
 
     public AsyncCommand DeployCommand { get; }
 
-    public string CountText => _all.Count == Items.Count
-        ? Format.Count(_all.Count, "package")
-        : $"{Items.Count} of {Format.Count(_all.Count, "package")}";
+    public AsyncCommand NewGroupCommand { get; }
 
-    public PackageDetail? Detail
+    public AsyncCommand EditGroupCommand { get; }
+
+    public AsyncCommand DeleteGroupCommand { get; }
+
+    public string CountText
     {
-        get => _detail;
-        private set
+        get
         {
-            if (Set(ref _detail, value))
-            {
-                OnPropertyChanged(nameof(PreviewTitle));
-                OnPropertyChanged(nameof(ProblemsText));
-                OnPropertyChanged(nameof(HasProblems));
-                OnPropertyChanged(nameof(HasPreview));
-            }
+            var total = Format.Count(_packages.Count, "package") + (_groups.Count > 0 ? ", " + Format.Count(_groups.Count, "group") : string.Empty);
+            return _all.Count == Items.Count ? total : $"{Items.Count} shown of {total}";
         }
     }
 
-    public bool HasPreview => _detail is not null;
+    public bool HasPreview => _selected is not null && (_detail is not null || _selected is GroupRow);
 
-    public string PreviewTitle => _detail is null
-        ? "Select a package to see its steps"
-        : $"{_detail.Name}{(string.IsNullOrEmpty(_detail.Version) ? string.Empty : " " + _detail.Version)}: {Format.Count(_detail.Steps.Count, "step")}" +
-          (_detail.Files.Count > 0 ? $", {Format.Count(_detail.Files.Count, "file")}" : string.Empty);
+    public string PreviewTitle => _selected switch
+    {
+        GroupRow g => $"{g.Name}: a group of {Format.Count(g.Group.Packages.Count, "package")}",
+        PackageRow when _detail is { } d =>
+            $"{d.Name}{(string.IsNullOrEmpty(d.Version) ? string.Empty : " " + d.Version)}: {Format.Count(d.Steps.Count, "step")}" +
+            (d.Files.Count > 0 ? $", {Format.Count(d.Files.Count, "file")}" : string.Empty),
+        _ => "Select a package or group to see what it does",
+    };
+
+    /// <summary>Heading for the right-hand side of the preview.</summary>
+    public string SideTitle => _selected is GroupRow ? "If a package fails on a computer" : "Package conditions";
 
     public ObservableCollection<StepPreview> PreviewSteps { get; } = [];
 
     public ObservableCollection<string> PreviewConditions { get; } = [];
 
-    public bool HasProblems => _detail is { Problems.Count: > 0 };
+    public bool HasProblems => ProblemsText.Length > 0;
 
-    public string ProblemsText => _detail is { Problems.Count: > 0 } d
-        ? "Can't be deployed yet: " + string.Join(" ", d.Problems)
-        : string.Empty;
+    public string ProblemsText => _selected switch
+    {
+        GroupRow { Group.Problems.Count: > 0 } g => "Can't be deployed yet: " + string.Join(" ", g.Group.Problems),
+        PackageRow when _detail is { Problems.Count: > 0 } d => "Can't be deployed yet: " + string.Join(" ", d.Problems),
+        _ => string.Empty,
+    };
 
-    /// <summary>Reloads the list, keeping the selection.</summary>
+    /// <summary>Reloads the packages and groups, keeping the selection.</summary>
     public async Task LoadAsync()
     {
-        var keep = _selected?.Name;
-        var packages = await _session.Server.GetPackagesAsync().ConfigureAwait(true);
-        _all = [.. packages.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Select(p => new PackageRow(p))];
+        var keep = _selected;
+        _packages = [.. (await _session.Server.GetPackagesAsync().ConfigureAwait(true)).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
+        _groups = [.. (await _session.Server.GetGroupsAsync().ConfigureAwait(true)).OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase)];
+        _all = [.. _groups.Select(g => (PackageListRow)new GroupRow(g)), .. _packages.Select(p => new PackageRow(p))];
         ApplyFilter();
-        var again = keep is null ? null : Items.FirstOrDefault(r => r.Name.Equals(keep, StringComparison.OrdinalIgnoreCase));
+        var again = keep is null ? null : Items.FirstOrDefault(r => r.IsGroup == keep.IsGroup && r.Name.Equals(keep.Name, StringComparison.OrdinalIgnoreCase));
         if (again is not null)
         {
             _selected = again;
@@ -107,6 +124,43 @@ public sealed class PackagesViewModel : ObservableObject
             Selected = null;
         }
         OnPropertyChanged(nameof(All));
+        OnPropertyChanged(nameof(Groups));
+    }
+
+    /// <summary>Selects a row by name (e.g. a group just saved).</summary>
+    public void Select(string name, bool group) =>
+        Selected = Items.FirstOrDefault(r => r.IsGroup == group && r.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    private DeploySelection? SelectionToDeploy() => _selected switch
+    {
+        GroupRow g => new DeploySelection(g.Group.Packages, g.Name),
+        PackageRow p => new DeploySelection([p.Name]),
+        _ => null,
+    };
+
+    private async Task EditGroupAsync(GroupView? group)
+    {
+        // A new group starts with the selected package, if one is selected.
+        var start = group is null && _selected is PackageRow p ? new[] { p.Name } : null;
+        var editor = new GroupEditorViewModel(_session, [.. _packages.Select(x => x.Name)], group, start);
+        if (_session.Ui.ShowDialog(editor) && editor.Saved is { } saved)
+        {
+            await _session.RunAsync("Loading packages", LoadAsync).ConfigureAwait(true);
+            Select(saved.Name, group: true);
+        }
+    }
+
+    private async Task DeleteGroupAsync()
+    {
+        if (_selected is not GroupRow g ||
+            !_session.Ui.Confirm($"Delete the group '{g.Name}'?\n\nIts packages aren't affected.", "Delete group"))
+        {
+            return;
+        }
+        if (await _session.RunAsync("Deleting the group", () => _session.Server.DeleteGroupAsync(g.Name)).ConfigureAwait(true))
+        {
+            await _session.RunAsync("Loading packages", LoadAsync).ConfigureAwait(true);
+        }
     }
 
     private void ApplyFilter()
@@ -123,69 +177,159 @@ public sealed class PackagesViewModel : ObservableObject
     private async Task LoadPreviewAsync()
     {
         var version = ++_previewVersion;
-        var name = _selected?.Name;
-        if (name is null)
+        switch (_selected)
         {
-            ShowPreview(null);
-            return;
+            case null:
+                ShowPreview(null);
+                return;
+            case GroupRow g:
+                _detail = null;
+                ShowGroup(g.Group);
+                return;
+            case PackageRow p:
+                PackageDetail? detail = null;
+                await _session.RunQuietlyAsync(async () => detail = await _session.Server.GetPackageAsync(p.Name).ConfigureAwait(true)).ConfigureAwait(true);
+                if (version == _previewVersion)
+                {
+                    ShowPreview(detail);
+                }
+                return;
         }
-        PackageDetail? detail = null;
-        await _session.RunQuietlyAsync(async () => detail = await _session.Server.GetPackageAsync(name).ConfigureAwait(true)).ConfigureAwait(true);
-        if (version == _previewVersion)
+    }
+
+    private void ShowGroup(GroupView group)
+    {
+        PreviewSteps.Clear();
+        PreviewConditions.Clear();
+        for (var i = 0; i < group.Packages.Count; i++)
         {
-            ShowPreview(detail);
+            var name = group.Packages[i];
+            var summary = _packages.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            var problems = group.Problems.Where(p => p.StartsWith(name + ":", StringComparison.OrdinalIgnoreCase) || p.Contains($"'{name}'", StringComparison.OrdinalIgnoreCase)).ToList();
+            var text = summary is null
+                ? "Missing"
+                : $"{(string.IsNullOrEmpty(summary.Version) ? string.Empty : summary.Version + ", ")}{Format.Count(summary.Steps, "step")}";
+            PreviewSteps.Add(new StepPreview(new StepDetail(i + 1, name, "Package", summary is not null, text, []), problems.Count > 0 ? string.Join(" ", problems) : null));
         }
+        PreviewConditions.Add(group.ContinueAfterFailure
+            ? "The rest of that package is skipped, and the next package still runs."
+            : "Nothing more runs on that computer.");
+        if (!string.IsNullOrWhiteSpace(group.Description))
+        {
+            PreviewConditions.Add(group.Description);
+        }
+        RaisePreview();
     }
 
     private void ShowPreview(PackageDetail? detail)
     {
-        Detail = detail;
+        _detail = detail;
         PreviewSteps.Clear();
         PreviewConditions.Clear();
-        if (detail is null)
+        if (detail is not null)
         {
-            return;
+            foreach (var s in detail.Steps)
+            {
+                PreviewSteps.Add(new StepPreview(s));
+            }
+            foreach (var c in detail.Conditions)
+            {
+                PreviewConditions.Add(c);
+            }
+            if (PreviewConditions.Count == 0)
+            {
+                PreviewConditions.Add("None: runs on every computer");
+            }
         }
-        foreach (var s in detail.Steps)
-        {
-            PreviewSteps.Add(new StepPreview(s));
-        }
-        foreach (var c in detail.Conditions)
-        {
-            PreviewConditions.Add(c);
-        }
-        if (PreviewConditions.Count == 0)
-        {
-            PreviewConditions.Add("None: runs on every computer");
-        }
+        RaisePreview();
     }
+
+    private void RaisePreview()
+    {
+        OnPropertyChanged(nameof(Detail));
+        OnPropertyChanged(nameof(PreviewTitle));
+        OnPropertyChanged(nameof(SideTitle));
+        OnPropertyChanged(nameof(ProblemsText));
+        OnPropertyChanged(nameof(HasProblems));
+        OnPropertyChanged(nameof(HasPreview));
+    }
+
+    public PackageDetail? Detail => _detail;
 }
 
-public sealed class PackageRow(PackageSummary summary)
+/// <summary>A row on the Packages screen: a package or a group.</summary>
+public abstract class PackageListRow
 {
-    public PackageSummary Summary { get; } = summary;
+    public abstract string Name { get; }
 
-    public string Name => Summary.Name;
+    public abstract bool IsGroup { get; }
 
-    public string Version => Summary.Version ?? string.Empty;
+    /// <summary>Segoe MDL2 Assets glyph: a box for a package, stacked boxes for a group.</summary>
+    public string Icon => IsGroup ? "" : "";
 
-    public int Steps => Summary.Steps;
+    public abstract string Version { get; }
 
-    public string Source => string.IsNullOrEmpty(Summary.WinGetId) ? "Your package" : $"Library ({Summary.WinGetId})";
+    /// <summary>Steps for a package; the number of packages for a group.</summary>
+    public abstract string StepsText { get; }
 
-    public string Updated => Summary.Updated ?? string.Empty;
+    public abstract string Source { get; }
 
-    public string Description => Summary.Description ?? string.Empty;
+    public abstract string Updated { get; }
 
-    internal bool Matches(string word) =>
+    public abstract string Description { get; }
+
+    internal virtual bool Matches(string word) =>
         Name.Contains(word, StringComparison.OrdinalIgnoreCase) ||
         Source.Contains(word, StringComparison.OrdinalIgnoreCase) ||
-        (Summary.Source?.Contains(word, StringComparison.OrdinalIgnoreCase) ?? false) ||
         Description.Contains(word, StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>A step in the package preview.</summary>
-public sealed class StepPreview(StepDetail step)
+public sealed class PackageRow(PackageSummary summary) : PackageListRow
+{
+    public PackageSummary Summary { get; } = summary;
+
+    public override string Name => Summary.Name;
+
+    public override bool IsGroup => false;
+
+    public override string Version => Summary.Version ?? string.Empty;
+
+    public override string StepsText => Summary.Steps.ToString(System.Globalization.CultureInfo.CurrentCulture);
+
+    public override string Source => string.IsNullOrEmpty(Summary.WinGetId) ? "Your package" : $"Library ({Summary.WinGetId})";
+
+    public override string Updated => Summary.Updated ?? string.Empty;
+
+    public override string Description => Summary.Description ?? string.Empty;
+
+    internal override bool Matches(string word) =>
+        base.Matches(word) || (Summary.Source?.Contains(word, StringComparison.OrdinalIgnoreCase) ?? false);
+}
+
+public sealed class GroupRow(GroupView group) : PackageListRow
+{
+    public GroupView Group { get; } = group;
+
+    public override string Name => Group.Name;
+
+    public override bool IsGroup => true;
+
+    public override string Version => string.Empty;
+
+    public override string StepsText => Format.Count(Group.Packages.Count, "package");
+
+    public override string Source => "Group";
+
+    public override string Updated => string.Empty;
+
+    public override string Description => Group.Description ?? string.Join(", ", Group.Packages);
+
+    internal override bool Matches(string word) =>
+        base.Matches(word) || Group.Packages.Any(p => p.Contains(word, StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>A step (or, for a group, a package) in the preview.</summary>
+public sealed class StepPreview(StepDetail step, string? problem = null)
 {
     public string Number => step.Number + ".";
 
@@ -198,8 +342,8 @@ public sealed class StepPreview(StepDetail step)
     public bool Enabled => step.Enabled;
 
     public string Notes =>
-        (step.Enabled ? string.Empty : "Turned off. ") +
-        (step.Conditions.Count > 0 ? "Only when: " + string.Join("; ", step.Conditions) : string.Empty);
+        problem ?? ((step.Enabled ? string.Empty : "Turned off. ") +
+        (step.Conditions.Count > 0 ? "Only when: " + string.Join("; ", step.Conditions) : string.Empty));
 
     public bool HasNotes => Notes.Length > 0;
 }

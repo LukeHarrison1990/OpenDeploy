@@ -47,7 +47,7 @@ public sealed class ConsoleTests : IDisposable
         Assert.Equal(2, _main.Packages.Items.Count);
         _main.Packages.Filter = "text  notepad";
         Assert.Equal("Notepad++", Assert.Single(_main.Packages.Items).Name);
-        Assert.Equal("1 of 3 packages", _main.Packages.CountText);
+        Assert.Equal("1 shown of 3 packages", _main.Packages.CountText);
 
         // Reloading keeps the filter and the selection.
         _main.Packages.Selected = _main.Packages.Items[0];
@@ -118,7 +118,7 @@ public sealed class ConsoleTests : IDisposable
         _server.Problems["Printer drivers"] = ["The file 'hp.inf' is missing."];
         await _main.StartAsync();
         var session = _main.Session;
-        var dialog = new DeployViewModel(session, ["7-Zip", "Printer drivers"], "printer DRIVERS", ["PC1"]);
+        var dialog = new DeployViewModel(session, ["7-Zip", "Printer drivers"], null, new DeploySelection(["printer DRIVERS"]), ["PC1"]);
         Assert.Equal("Printer drivers", dialog.Package);
         Assert.True(dialog.HasProblems);
         Assert.Contains("hp.inf", dialog.ProblemsText, StringComparison.Ordinal);
@@ -146,7 +146,7 @@ public sealed class ConsoleTests : IDisposable
     public async Task Adds_computers_from_a_file_and_from_Active_Directory()
     {
         await _main.StartAsync();
-        var dialog = new DeployViewModel(_main.Session, ["7-Zip"], "7-Zip", ["PC9"]);
+        var dialog = new DeployViewModel(_main.Session, ["7-Zip"], null, new DeploySelection(["7-Zip"]), ["PC9"]);
 
         _ui.File = Path.Combine(_temp, "pcs.csv");
         File.WriteAllLines(_ui.File, ["Name,OS", "\"PC1\",Windows 11", "# a comment", "", "pc9,Windows 10"]);
@@ -160,30 +160,96 @@ public sealed class ConsoleTests : IDisposable
         _ui.OnDialog = d =>
         {
             var ad = Assert.IsType<DirectoryPickerViewModel>(d);
-            Assert.False(ad.AddCommand.CanExecute(null));
-            ad.Group = " Lab PCs ";
-            ad.FindCommand.ExecuteAsync().GetAwaiter().GetResult();
-            Assert.Equal("Found 2 computers.", ad.CountText);
-            ad.AddCommand.Execute(null);
+            ad.Loaded.GetAwaiter().GetResult();
+            ad.Roots[0].Children.Single(c => c.Name == "Lab PCs").IsSelected = true;
+            ad.AddCommand.ExecuteAsync().GetAwaiter().GetResult();
+            ad.OkCommand.Execute(null);
             return false;
         };
         dialog.AddFromDirectoryCommand.Execute(null);
-        Assert.Equal(new[] { "LAB-01", "LAB-02", "PC1", "PC9" }, dialog.Computers);
-        var query = Assert.Single(_server.Resolved).ActiveDirectory!;
-        Assert.Equal(("Lab PCs", (string?)null, false), (query.Group, query.SearchBase, query.All));
+        Assert.Equal(new[] { "lab-01.contoso.com", "lab-02.contoso.com", "PC1", "PC9" }, dialog.Computers);
     }
 
     [Fact]
-    public async Task Searching_all_of_Active_Directory_asks_first()
+    public async Task Browses_Active_Directory_and_adds_computers_OUs_and_groups()
     {
         await _main.StartAsync();
         var ad = new DirectoryPickerViewModel(_main.Session);
+        await ad.Loaded;
+
+        // The domain opens by itself, showing OUs and groups; OUs open when expanded.
+        var domain = Assert.Single(ad.Roots);
+        Assert.True(domain.IsExpanded);
+        Assert.Equal(new[] { "Workstations", "Lab PCs" }, domain.Children.Select(c => c.Name));
+        var ou = domain.Children[0];
+        Assert.True(Assert.Single(ou.Children).IsPlaceholder);
+        ou.IsExpanded = true;
+        await ou.Loading;
+        Assert.Equal(new[] { "PC-001", "PC-OLD" }, ou.Children.Select(c => c.Name));
+        Assert.True(ou.Children[1].Disabled);
+        Assert.False(ad.OkCommand.CanExecute(null));
+
+        // A whole OU: enabled computers only, unless asked.
+        ou.IsSelected = true;
+        Assert.Same(ou, ad.Current);
+        await ad.AddCommand.ExecuteAsync();
+        Assert.Equal(new[] { "pc-001.contoso.com" }, ad.Results);
+        Assert.Equal("Added 1 computer from Workstations.", ad.Message);
+        ad.IncludeDisabled = true;
+        await ad.AddCommand.ExecuteAsync();
+        Assert.Equal(new[] { "pc-001.contoso.com", "pc-old.contoso.com" }, ad.Results);
+        Assert.Equal("Added 1 computer from Workstations (1 already in the list).", ad.Message);
+
+        // A single computer that's already there.
+        ou.Children[0].IsSelected = true;
+        await ad.AddCommand.ExecuteAsync();
+        Assert.Equal("PC-001 is already in the list.", ad.Message);
+
+        // Search, then add a group from the results.
+        ad.SearchText = "lab";
+        await ad.SearchCommand.ExecuteAsync();
+        Assert.True(ad.IsSearching);
+        var lab = Assert.Single(ad.SearchResults);
+        Assert.Equal("Group in Groups", lab.Where);
+        Assert.Same(lab, ad.Current);
+        await ad.AddCommand.ExecuteAsync();
+        Assert.Equal(4, ad.Chosen.Count);
+        Assert.Equal("4 computers", ad.CountText);
+        ad.SearchText = "";
+        Assert.False(ad.IsSearching);
+        Assert.Same(ou.Children[0], ad.Current);
+
+        // Remove what's ticked.
+        ad.Chosen[0].IsSelected = true;
+        ad.Chosen[1].IsSelected = true;
+        ad.RemoveCommand.Execute(null);
+        Assert.Equal(new[] { "pc-001.contoso.com", "pc-old.contoso.com" }, ad.Results);
+
+        // An LDAP filter, for anything the tree can't express.
+        ad.Filter = "(operatingSystem=*Windows 11*)";
+        await ad.AddFilterCommand.ExecuteAsync();
+        Assert.Equal("(operatingSystem=*Windows 11*)", Assert.Single(_server.Resolved).ActiveDirectory!.Filter);
+        Assert.Contains("LAB-01", ad.Results);
+
+        var closed = false;
+        ad.CloseRequested += (_, ok) => closed = ok;
+        ad.OkCommand.Execute(null);
+        Assert.True(closed);
+    }
+
+    [Fact]
+    public async Task Adding_a_whole_domain_asks_first()
+    {
+        await _main.StartAsync();
+        var ad = new DirectoryPickerViewModel(_main.Session);
+        await ad.Loaded;
+        ad.Roots[0].IsSelected = true;
         _ui.Answer = false;
-        await ad.FindCommand.ExecuteAsync();
-        Assert.Empty(_server.Resolved);
+        await ad.AddCommand.ExecuteAsync();
+        Assert.Empty(_server.Expanded);
         _ui.Answer = true;
-        await ad.FindCommand.ExecuteAsync();
-        Assert.True(Assert.Single(_server.Resolved).ActiveDirectory!.All);
+        await ad.AddCommand.ExecuteAsync();
+        Assert.Single(_server.Expanded);
     }
 
     [Fact]
@@ -312,7 +378,7 @@ public sealed class ConsoleTests : IDisposable
     public async Task Shows_the_servers_reasons()
     {
         await _main.StartAsync();
-        var dialog = new DeployViewModel(_main.Session, ["Ghost"], "Ghost", ["PC1"]);
+        var dialog = new DeployViewModel(_main.Session, ["Ghost"], null, new DeploySelection(["Ghost"]), ["PC1"]);
         await dialog.DeployCommand.ExecuteAsync();
         Assert.Null(dialog.StartedId);
         Assert.True(_main.Session.IsConnected);

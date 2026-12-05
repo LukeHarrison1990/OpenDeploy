@@ -13,6 +13,7 @@ public sealed class OpenDeployPaths
 
     public string Root { get; }
     public string Packages => Path.Combine(Root, "Packages");
+    public string Groups => Path.Combine(Root, "Groups");
     public string History => Path.Combine(Root, "History");
     public string Cache => Path.Combine(Root, "Cache");
     public string Bin => Path.Combine(Root, "bin");
@@ -28,7 +29,7 @@ public sealed class OpenDeployPaths
 
     public OpenDeployPaths EnsureCreated()
     {
-        foreach (var dir in new[] { Packages, History, Cache, Bin })
+        foreach (var dir in new[] { Packages, Groups, History, Cache, Bin })
         {
             Directory.CreateDirectory(dir);
         }

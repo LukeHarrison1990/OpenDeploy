@@ -20,24 +20,36 @@ public sealed partial class DeploymentManager(
 
     public int RunningCount => _live.Count;
 
-    public DeploymentStarted Start(string packageName, IReadOnlyList<string> targets, DeploymentOptions options)
+    public DeploymentStarted Start(string packageName, IReadOnlyList<string> targets, DeploymentOptions options) =>
+        Start([packageName], null, false, targets, options);
+
+    /// <summary>Starts deploying one or more packages, in order. Name labels the deployment (e.g. a group's name).</summary>
+    public DeploymentStarted Start(IReadOnlyList<string> packageNames, string? name, bool continueAfterFailure, IReadOnlyList<string> targets, DeploymentOptions options)
     {
         if (targets.Count == 0)
         {
             throw new ArgumentException("No computers to deploy to.");
         }
-        var package = repository.Get(packageName);
-        var problems = new PackageValidator(repository).Validate(package);
-        if (problems.Count > 0)
+        if (packageNames.Count == 0)
         {
-            throw new ArgumentException($"'{package.Name}' can't be deployed until these are fixed: {string.Join(" ", problems)}");
+            throw new ArgumentException("Choose at least one package.");
+        }
+        var packages = packageNames.Select(repository.Get).ToList();
+        var validator = new PackageValidator(repository);
+        foreach (var package in packages)
+        {
+            var problems = validator.Validate(package);
+            if (problems.Count > 0)
+            {
+                throw new ArgumentException($"'{package.Name}' can't be deployed until these are fixed: {string.Join(" ", problems)}");
+            }
         }
 
-        var expanded = new PackageExpander(repository).Expand(package);
+        var expanded = new PackageExpander(repository).ExpandMany(packages, name, continueAfterFailure);
         var id = DeploymentEngine.NewRunId();
-        var live = new LiveDeployment(id, package.Name, package.Definition.Version, DateTimeOffset.Now, targets);
+        var live = new LiveDeployment(id, expanded.Package.Name, expanded.Package.Definition.Version, expanded.PackageNames, DateTimeOffset.Now, targets);
         _live[id] = live;
-        Log.Started(log, id[..8], package.Name, package.Definition.Version, targets.Count);
+        Log.Started(log, id[..8], expanded.Package.Name, expanded.Package.Definition.Version, targets.Count);
 
         live.Task = Task.Run(async () =>
         {
@@ -142,7 +154,7 @@ public sealed partial class DeploymentManager(
         public void Report(TargetUpdate value) => action(value);
     }
 
-    private sealed class LiveDeployment(string id, string package, string? version, DateTimeOffset started, IReadOnlyList<string> targets)
+    private sealed class LiveDeployment(string id, string package, string? version, IReadOnlyList<string> packages, DateTimeOffset started, IReadOnlyList<string> targets)
     {
         private readonly ConcurrentDictionary<string, TargetUpdate> _states =
             new(targets.Select(t => KeyValuePair.Create(t, new TargetUpdate(t, "Queued"))), StringComparer.OrdinalIgnoreCase);
@@ -160,7 +172,7 @@ public sealed partial class DeploymentManager(
             int Count(string s) => states.Count(t => t.State == s);
             return new DeploymentSummary(Id, package, version, Started, null, DeploymentStates.Running, $"{Environment.UserDomainName}\\{Environment.UserName}",
                 states.Count, states.Count(t => t.IsFinished), Count(RunStatus.Success), Count(RunStatus.Warning), Count(RunStatus.Skipped),
-                states.Count(t => t.State is RunStatus.Failed or RunStatus.Cancelled), Count(RunStatus.Offline));
+                states.Count(t => t.State is RunStatus.Failed or RunStatus.Cancelled), Count(RunStatus.Offline), packages);
         }
 
         public DeploymentView View() => new(Summary(), [.. _states.Values
@@ -173,9 +185,9 @@ internal static class Views
 {
     public static DeploymentSummary Summary(DeploymentRecord r) => new(
         r.Id, r.Package, r.PackageVersion, r.Started, r.Finished, DeploymentStates.Completed, r.RunBy,
-        r.Targets, r.Targets, r.Success, r.Warning, r.Skipped, r.Failed, r.Offline);
+        r.Targets, r.Targets, r.Success, r.Warning, r.Skipped, r.Failed, r.Offline, r.Packages.Count > 0 ? r.Packages : [r.Package]);
 
     public static DeploymentView View(DeploymentRecord r) => new(Summary(r), [.. r.Results.Select(t => new TargetView(
         t.Computer, t.Status, t.Message, t.RebootRequired, t.DurationSeconds,
-        [.. t.Steps.Select(s => new StepView(s.Index, s.Name, s.Type, s.Status, s.ExitCode, s.Message, s.Output, s.DurationSeconds))]))]);
+        [.. t.Steps.Select(s => new StepView(s.Index, s.Name, s.Type, s.Status, s.ExitCode, s.Message, s.Output, s.DurationSeconds, s.Package))]))]);
 }

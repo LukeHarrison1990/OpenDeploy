@@ -60,6 +60,68 @@ internal sealed class FakeServer : IOpenDeployServer
             Problems.GetValueOrDefault(p.Name) ?? []));
     }
 
+    public List<GroupView> GroupList { get; } = [];
+
+    public Task<List<GroupView>> GetGroupsAsync(CancellationToken ct = default) => Reply(GroupList.ToList());
+
+    public Task<GroupView> SaveGroupAsync(GroupSave group, CancellationToken ct = default)
+    {
+        Ok(0);
+        if (GroupList.Any(g => g.Name.Equals(group.Name, StringComparison.OrdinalIgnoreCase) && !g.Name.Equals(group.OldName, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ServerException($"There's already a group called '{group.Name}'.", 400);
+        }
+        GroupList.RemoveAll(g => g.Name.Equals(group.OldName ?? group.Name, StringComparison.OrdinalIgnoreCase));
+        var view = new GroupView(group.Name, group.Description, group.Packages, group.ContinueAfterFailure, []);
+        GroupList.Add(view);
+        return Reply(view);
+    }
+
+    public Task DeleteGroupAsync(string name, CancellationToken ct = default)
+    {
+        Ok(0);
+        GroupList.RemoveAll(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return Task.CompletedTask;
+    }
+
+    // A small domain: an OU with two computers (one disabled) and a group of lab PCs.
+    private const string Domain = "DC=contoso,DC=com";
+    private const string Ou = "OU=Workstations," + Domain;
+    private const string Lab = "CN=Lab PCs,OU=Groups," + Domain;
+
+    public static readonly DirectoryItemView[] AdItems =
+    [
+        new("contoso.com", Domain, "Domain", null, false, true),
+        new("Workstations", Ou, "OU", null, false, true),
+        new("Lab PCs", Lab, "Group", null, false, false),
+        new("PC-001", "CN=PC-001," + Ou, "Computer", "pc-001.contoso.com", false, false),
+        new("PC-OLD", "CN=PC-OLD," + Ou, "Computer", "pc-old.contoso.com", true, false),
+    ];
+
+    public List<DirectoryComputersRequest> Expanded { get; } = [];
+
+    public Task<List<DirectoryItemView>> GetDirectoryChildrenAsync(string? parent, CancellationToken ct = default) => Reply(parent switch
+    {
+        null => new List<DirectoryItemView> { AdItems[0] },
+        Domain => [AdItems[1], AdItems[2]],
+        Ou => [AdItems[3], AdItems[4]],
+        _ => [],
+    });
+
+    public Task<List<DirectoryItemView>> SearchDirectoryAsync(string text, CancellationToken ct = default) =>
+        Reply(AdItems.Skip(1).Where(i => i.Name.Contains(text, StringComparison.OrdinalIgnoreCase)).ToList());
+
+    public Task<List<string>> GetDirectoryComputersAsync(DirectoryComputersRequest request, CancellationToken ct = default)
+    {
+        Expanded.Add(request);
+        return Reply(request.Items.SelectMany(i => i.Kind switch
+        {
+            "Computer" => [AdItems.Single(a => a.DistinguishedName == i.DistinguishedName).DnsName!],
+            "Group" => new[] { "lab-01.contoso.com", "lab-02.contoso.com" },
+            _ => AdItems.Where(a => a.Kind == "Computer" && (request.IncludeDisabled || !a.Disabled)).Select(a => a.DnsName!),
+        }).ToList());
+    }
+
     public Task<List<string>> ValidatePackageAsync(string name, CancellationToken ct = default) => Reply(Problems.GetValueOrDefault(name) ?? []);
 
     public Task<List<string>> ResolveTargetsAsync(TargetQuery query, CancellationToken ct = default)
@@ -71,18 +133,24 @@ internal sealed class FakeServer : IOpenDeployServer
     public Task<DeploymentStarted> StartDeploymentAsync(DeploymentRequest request, CancellationToken ct = default)
     {
         Ok(0);
-        if (!Packages.Any(p => p.Name.Equals(request.Package, StringComparison.OrdinalIgnoreCase)))
+        var group = request.Group is null ? null : GroupList.Single(g => g.Name.Equals(request.Group, StringComparison.OrdinalIgnoreCase));
+        IReadOnlyList<string> names = group?.Packages ?? request.Packages ?? [request.Package!];
+        foreach (var name in names)
         {
-            throw new ServerException($"There's no package called '{request.Package}'.", 404);
-        }
-        if (Problems.ContainsKey(request.Package))
-        {
-            throw new ServerException("The package has problems.", 400);
+            if (!Packages.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new ServerException($"There's no package called '{name}'.", 404);
+            }
+            if (Problems.ContainsKey(name))
+            {
+                throw new ServerException("The package has problems.", 400);
+            }
         }
         Started.Add(request);
         var id = $"run{Started.Count}";
         var computers = request.Targets.Computers ?? [];
-        var summary = new DeploymentSummary(id, request.Package, "1.0", DateTimeOffset.Now, null, DeploymentStates.Running, "me", computers.Count, 0, 0, 0, 0, 0, 0);
+        var label = group?.Name ?? string.Join(" + ", names);
+        var summary = new DeploymentSummary(id, label, "1.0", DateTimeOffset.Now, null, DeploymentStates.Running, "me", computers.Count, 0, 0, 0, 0, 0, 0, names);
         Deployments.Add(summary);
         Views[id] = new DeploymentView(summary, [.. computers.Select(c => new TargetView(c, "Copying files", null, false, null, []))]);
         return Reply(new DeploymentStarted(id, computers.Count));

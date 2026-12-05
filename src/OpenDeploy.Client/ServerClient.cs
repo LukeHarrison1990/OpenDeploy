@@ -73,11 +73,35 @@ public sealed class ServerClient : IOpenDeployServer, IDisposable
     public Task<PackageDetail> GetPackageAsync(string name, CancellationToken ct = default) =>
         Get<PackageDetail>("api/packages/" + Uri.EscapeDataString(name), ct);
 
+    public Task<List<GroupView>> GetGroupsAsync(CancellationToken ct = default) => Get<List<GroupView>>("api/groups", ct);
+
+    public async Task<GroupView> SaveGroupAsync(GroupSave group, CancellationToken ct = default)
+    {
+        using var response = await Send(() => _http.PutAsJsonAsync("api/groups", group, Json, ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+        return (await response.Content.ReadFromJsonAsync<GroupView>(Json, ct).ConfigureAwait(false))!;
+    }
+
+    public async Task DeleteGroupAsync(string name, CancellationToken ct = default)
+    {
+        using var response = await Send(() => _http.DeleteAsync("api/groups/" + Uri.EscapeDataString(name), ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+    }
+
     public Task<List<string>> ValidatePackageAsync(string name, CancellationToken ct = default) =>
         Get<List<string>>($"api/packages/{Uri.EscapeDataString(name)}/problems", ct);
 
     public Task<List<string>> ResolveTargetsAsync(TargetQuery query, CancellationToken ct = default) =>
         Post<List<string>>("api/targets/resolve", query, ct);
+
+    public Task<List<DirectoryItemView>> GetDirectoryChildrenAsync(string? parent, CancellationToken ct = default) =>
+        Get<List<DirectoryItemView>>(parent is null ? "api/directory" : "api/directory?parent=" + Uri.EscapeDataString(parent), ct);
+
+    public Task<List<DirectoryItemView>> SearchDirectoryAsync(string text, CancellationToken ct = default) =>
+        Get<List<DirectoryItemView>>("api/directory/search?q=" + Uri.EscapeDataString(text), ct);
+
+    public Task<List<string>> GetDirectoryComputersAsync(DirectoryComputersRequest request, CancellationToken ct = default) =>
+        Post<List<string>>("api/directory/computers", request, ct);
 
     public Task<DeploymentStarted> StartDeploymentAsync(DeploymentRequest request, CancellationToken ct = default) =>
         Post<DeploymentStarted>("api/deployments", request, ct);
@@ -90,7 +114,7 @@ public sealed class ServerClient : IOpenDeployServer, IDisposable
 
     public async Task CancelDeploymentAsync(string id, CancellationToken ct = default)
     {
-        using var response = await _http.PostAsync($"api/deployments/{Uri.EscapeDataString(id)}/cancel", null, ct).ConfigureAwait(false);
+        using var response = await Send(() => _http.PostAsync($"api/deployments/{Uri.EscapeDataString(id)}/cancel", null, ct)).ConfigureAwait(false);
         await EnsureOk(response, ct).ConfigureAwait(false);
     }
 

@@ -74,6 +74,52 @@
             </DockPanel>
         </Border>
 
+        <!-- Finished deployments -->
+        <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Notices}" Margin="16,12,16,0">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border CornerRadius="6" BorderThickness="1" Padding="12,8" Margin="0,0,0,6">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="#EAF6EE"/>
+                                <Setter Property="BorderBrush" Value="#A9D8B8"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                                        <Setter Property="Background" Value="#FFF4E5"/>
+                                        <Setter Property="BorderBrush" Value="#F0C987"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                                <Button Content="Show details" Command="{Binding ShowCommand}"/>
+                                <Button Style="{StaticResource IconButton}" Content="&#xE711;" Command="{Binding DismissCommand}" ToolTip="Dismiss"/>
+                            </StackPanel>
+                            <TextBlock DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,1,10,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                                        <Setter Property="Text" Value="&#xE73E;"/>
+                                        <Setter Property="Foreground" Value="#1C8C4A"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                                                <Setter Property="Text" Value="&#xE7BA;"/>
+                                                <Setter Property="Foreground" Value="#B7791F"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{StaticResource Ink}" LineHeight="18"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
         <!-- Screens -->
         <Grid Margin="16,14,16,12">
 
@@ -87,6 +133,9 @@
                 </Grid.RowDefinitions>
                 <DockPanel Margin="0,0,0,10">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="New group..." Command="{Binding NewGroupCommand}" ToolTip="Make a group of packages to deploy together, in order"/>
+                        <Button Content="Edit group..." Command="{Binding EditGroupCommand}"/>
+                        <Button Content="Delete group" Command="{Binding DeleteGroupCommand}" Margin="0,0,16,0"/>
                         <TextBlock Text="{Binding CountText}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                         <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Muted}" Margin="0,0,6,0"/>
                         <TextBox Width="220" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}"
@@ -94,7 +143,7 @@
                     </StackPanel>
                     <StackPanel>
                         <TextBlock Text="Packages" Style="{StaticResource H1}"/>
-                        <TextBlock Text="Double-click a package to deploy it. Add packages from the Package Library." Style="{StaticResource MutedText}"/>
+                        <TextBlock Text="Double-click a package or group to deploy it. Groups deploy several packages together, in order." Style="{StaticResource MutedText}"/>
                     </StackPanel>
                 </DockPanel>
                 <DataGrid Grid.Row="1" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
@@ -107,12 +156,26 @@
                         <ContextMenu>
                             <MenuItem Header="Deploy..." FontWeight="SemiBold"
                                       Command="{Binding PlacementTarget.DataContext.DeployCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            <Separator/>
+                            <MenuItem Header="New group..."
+                                      Command="{Binding PlacementTarget.DataContext.NewGroupCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            <MenuItem Header="Edit group..."
+                                      Command="{Binding PlacementTarget.DataContext.EditGroupCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            <MenuItem Header="Delete group"
+                                      Command="{Binding PlacementTarget.DataContext.DeleteGroupCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                         </ContextMenu>
                     </DataGrid.ContextMenu>
                     <DataGrid.Columns>
+                        <DataGridTemplateColumn Width="30">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="14" Foreground="{StaticResource Accent}" HorizontalAlignment="Center"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
                         <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="130"/>
-                        <DataGridTextColumn Header="Steps" Binding="{Binding Steps}" Width="60"/>
+                        <DataGridTextColumn Header="Steps" Binding="{Binding StepsText}" Width="85"/>
                         <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="220"/>
                         <DataGridTextColumn Header="Updated" Binding="{Binding Updated}" Width="100"/>
                         <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="3*"/>
@@ -150,7 +213,7 @@
                                 </ItemsControl>
                             </ScrollViewer>
                             <DockPanel Grid.Column="2">
-                                <TextBlock DockPanel.Dock="Top" Text="Package conditions" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                <TextBlock DockPanel.Dock="Top" Text="{Binding SideTitle}" FontWeight="SemiBold" Margin="0,0,0,4"/>
                                 <ItemsControl ItemsSource="{Binding PreviewConditions}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -276,8 +339,9 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="100" ElementStyle="{StaticResource StatusText}"/>
                         <DataGridTextColumn Header="Started" Binding="{Binding StartedText}" Width="130"/>
-                        <DataGridTextColumn Header="Package" Binding="{Binding Package}" Width="2*"/>
+                        <DataGridTextColumn Header="Package or group" Binding="{Binding Package}" Width="2*"/>
                         <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="*"/>
+                        <DataGridTextColumn Header="Packages" Binding="{Binding PackagesText}" Width="2*"/>
                         <DataGridTextColumn Header="Computers" Binding="{Binding Targets}" Width="85"/>
                         <DataGridTextColumn Header="Done" Binding="{Binding DoneText}" Width="70"/>
                         <DataGridTextColumn Header="Success" Binding="{Binding Success}" Width="70"/>
@@ -318,6 +382,7 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="#" Binding="{Binding No}" Width="34"/>
                                 <DataGridTextColumn Header="Step" Binding="{Binding Name}" Width="2*"/>
+                                <DataGridTextColumn Header="Package" Binding="{Binding Package}" Width="*"/>
                                 <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="85"/>
                                 <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="80" ElementStyle="{StaticResource StatusText}"/>
                                 <DataGridTextColumn Header="Exit" Binding="{Binding ExitCode}" Width="60"/>

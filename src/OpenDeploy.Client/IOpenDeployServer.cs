@@ -14,7 +14,20 @@ public interface IOpenDeployServer
 
     Task<List<string>> ValidatePackageAsync(string name, CancellationToken ct = default);
 
+    Task<List<GroupView>> GetGroupsAsync(CancellationToken ct = default);
+
+    Task<GroupView> SaveGroupAsync(GroupSave group, CancellationToken ct = default);
+
+    Task DeleteGroupAsync(string name, CancellationToken ct = default);
+
     Task<List<string>> ResolveTargetsAsync(TargetQuery query, CancellationToken ct = default);
+
+    /// <summary>What's inside a domain, OU or container; with no parent, the domain.</summary>
+    Task<List<DirectoryItemView>> GetDirectoryChildrenAsync(string? parent, CancellationToken ct = default);
+
+    Task<List<DirectoryItemView>> SearchDirectoryAsync(string text, CancellationToken ct = default);
+
+    Task<List<string>> GetDirectoryComputersAsync(DirectoryComputersRequest request, CancellationToken ct = default);
 
     Task<DeploymentStarted> StartDeploymentAsync(DeploymentRequest request, CancellationToken ct = default);
 

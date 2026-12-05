@@ -75,7 +75,12 @@ public sealed class TargetResult
 public sealed class DeploymentRecord
 {
     public string Id { get; set; } = string.Empty;
+    /// <summary>The package's name; for several packages, their group's name or the names joined.</summary>
     public string Package { get; set; } = string.Empty;
+
+    /// <summary>The packages deployed, in order (just one usually).</summary>
+    public List<string> Packages { get; set; } = [];
+
     public string? PackageVersion { get; set; }
     public DateTimeOffset Started { get; set; }
     public DateTimeOffset Finished { get; set; }

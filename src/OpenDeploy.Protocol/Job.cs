@@ -19,6 +19,15 @@ public sealed class Job
     public int StepTimeoutMinutes { get; set; } = 60;
     public List<JobCondition> Conditions { get; set; } = [];
     public List<JobStep> Steps { get; set; } = [];
+
+    /// <summary>
+    /// For a deployment of several packages: when a package fails, skip the rest of its
+    /// steps and carry on with the next package (rather than stopping).
+    /// </summary>
+    public bool ContinueAfterFailure { get; set; }
+
+    /// <summary>Packages (by <see cref="JobStep.Unit"/>) that already failed in an earlier pass, before a restart.</summary>
+    public List<int> FailedUnits { get; set; } = [];
 }
 
 public sealed class JobStep
@@ -29,6 +38,9 @@ public sealed class JobStep
 
     /// <summary>The package this step came from (differs from the job's package for nested steps).</summary>
     public string? Package { get; set; }
+
+    /// <summary>Which of the deployment's packages the step belongs to, from 0 (always 0 for a single package).</summary>
+    public int Unit { get; set; }
 
     /// <summary>Folder under the job folder holding this step's package files, e.g. "files\1".</summary>
     public string FilesRoot { get; set; } = "files\\0";
@@ -109,6 +121,16 @@ public sealed class RunResult
     public int? NextStep { get; set; }
     public string? Error { get; set; }
     public List<StepResult> Steps { get; set; } = [];
+
+    /// <summary>Packages (by unit) that have failed so far, including any from before a restart.</summary>
+    public List<int> FailedUnits { get; set; } = [];
+
+    /// <summary>What went wrong with each package that failed in this pass, e.g. "Step 1 'Install' of Chrome failed: exit code 1603".</summary>
+    public List<string> PackageErrors { get; set; } = [];
+
+    /// <summary>One line for several package failures: "2 packages failed. ... ...".</summary>
+    public static string Describe(IReadOnlyList<string> errors) =>
+        errors.Count == 1 ? errors[0] : $"{errors.Count} packages failed. {string.Join(" ", errors.Select(e => e.TrimEnd('.') + "."))}";
 }
 
 public static class StepStatus
@@ -122,6 +144,10 @@ public sealed class StepResult
 {
     public int Index { get; set; }
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>The package the step came from.</summary>
+    public string? Package { get; set; }
+
     public string Type { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public long? ExitCode { get; set; }
