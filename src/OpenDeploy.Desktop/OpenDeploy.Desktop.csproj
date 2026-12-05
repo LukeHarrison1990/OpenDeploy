@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>OpenDeployConsole</AssemblyName>
+    <RootNamespace>OpenDeploy.Desktop</RootNamespace>
+    <Description>OpenDeploy Console: the desktop app for packages, the package library and deployments.</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- XAML classes (App, windows) are public by WPF's design -->
+    <NoWarn>$(NoWarn);CA1515</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenDeploy.Presentation\OpenDeploy.Presentation.csproj" />
+  </ItemGroup>
+</Project>

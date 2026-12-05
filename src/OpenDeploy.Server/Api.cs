@@ -17,7 +17,10 @@ internal static class Api
             settings.Paths.Root, deployments.RunningCount));
 
         api.MapGet("/packages", (PackageRepository repo) => repo.List().Select(p => new PackageSummary(
-            p.Name, p.Definition.Version, p.Definition.Steps.Count, p.Definition.Source, p.Definition.WinGetId, p.Definition.Description, p.Directory)));
+            p.Name, p.Definition.Version, p.Definition.Steps.Count, p.Definition.Source, p.Definition.WinGetId, p.Definition.Description, p.Directory,
+            p.Definition.Updated)));
+
+        api.MapGet("/packages/{name}", (string name, PackageRepository repo) => Detail(repo, repo.Get(name)));
 
         api.MapGet("/packages/{name}/problems", (string name, PackageRepository repo) =>
             new PackageValidator(repo).Validate(repo.Get(name)));
@@ -75,5 +78,22 @@ internal static class Api
             }
         }
         return TargetList.Build(names);
+    }
+
+    private static PackageDetail Detail(PackageRepository repo, StoredPackage package)
+    {
+        var d = package.Definition;
+        var files = Directory.Exists(package.FilesPath)
+            ? Directory.EnumerateFiles(package.FilesPath, "*", SearchOption.AllDirectories)
+                .Select(f => Path.GetRelativePath(package.FilesPath, f))
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .ToList()
+            : [];
+        return new PackageDetail(
+            package.Name, d.Version, d.Description, d.Publisher, d.Source, d.WinGetId, d.Updated,
+            [.. d.Conditions.Select(PackageText.Condition)],
+            [.. d.Steps.Select((s, i) => new StepDetail(i + 1, s.Name, s.Type, s.Enabled, PackageText.Step(s), [.. s.Conditions.Select(PackageText.Condition)]))],
+            files,
+            new PackageValidator(repo).Validate(package));
     }
 }

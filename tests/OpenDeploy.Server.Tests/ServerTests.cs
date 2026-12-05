@@ -109,6 +109,27 @@ public sealed class ServerTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task Describes_a_package()
+    {
+        var p = Repo.Get("Hello");
+        p.Definition.Conditions.Add(new Condition { Type = ConditionTypes.Architecture, Value = ["x64"] });
+        p.Definition.Steps[0].Conditions.Add(new Condition { Type = ConditionTypes.LoggedOnUser, State = "NotLoggedOn" });
+        PackageRepository.Save(p.Directory, p.Definition);
+        Directory.CreateDirectory(Path.Combine(p.FilesPath, "sub"));
+        File.WriteAllText(Path.Combine(p.FilesPath, "sub", "setup.msi"), "x");
+
+        var d = await Client.GetPackageAsync("hello");
+        Assert.Equal("Hello", d.Name);
+        Assert.Equal("Architecture is x64", Assert.Single(d.Conditions));
+        var step = Assert.Single(d.Steps);
+        Assert.Equal((1, "Say hello", "Command", "echo hello"), (step.Number, step.Name, step.Type, step.Summary));
+        Assert.Equal("Nobody is logged on", Assert.Single(step.Conditions));
+        Assert.Equal(Path.Combine("sub", "setup.msi"), Assert.Single(d.Files));
+        Assert.Empty(d.Problems);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ServerException>(() => Client.GetPackageAsync("Nope"))).StatusCode);
+    }
+
+    [Fact]
     public async Task Deploys_and_keeps_history()
     {
         Host("PC2").Processes.ExitCodes["hello"] = 1603;

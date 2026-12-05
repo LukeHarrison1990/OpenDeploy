@@ -1,6 +1,6 @@
 # OpenDeploy Server
 
-`opendeploy-server.exe` is a Windows service that runs deployments in the background. A deployment started through it keeps going when you close the console or sign out, and runs as the service's account rather than yours. It also serves the OpenDeploy Console (coming next) and `opendeploy ... --server`.
+`opendeploy-server.exe` is a Windows service that runs deployments in the background. A deployment started through it keeps going when you close the console or sign out, and runs as the service's account rather than yours. It serves the OpenDeploy Console (`OpenDeployConsole.exe`) and `opendeploy ... --server`.
 
 ## Installing
 

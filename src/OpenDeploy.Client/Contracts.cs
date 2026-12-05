@@ -4,7 +4,23 @@ namespace OpenDeploy.Client;
 
 public sealed record ServerStatus(string Version, string Computer, string Account, string DataRoot, int RunningDeployments);
 
-public sealed record PackageSummary(string Name, string? Version, int Steps, string? Source, string? WinGetId, string? Description, string Folder);
+public sealed record PackageSummary(string Name, string? Version, int Steps, string? Source, string? WinGetId, string? Description, string Folder, string? Updated = null);
+
+/// <summary>A package's contents described for display: steps and conditions as plain English.</summary>
+public sealed record PackageDetail(
+    string Name,
+    string? Version,
+    string? Description,
+    string? Publisher,
+    string? Source,
+    string? WinGetId,
+    string? Updated,
+    IReadOnlyList<string> Conditions,
+    IReadOnlyList<StepDetail> Steps,
+    IReadOnlyList<string> Files,
+    IReadOnlyList<string> Problems);
+
+public sealed record StepDetail(int Number, string Name, string Type, bool Enabled, string Summary, IReadOnlyList<string> Conditions);
 
 public sealed record DirectoryQueryDto(string? SearchBase = null, string? Group = null, string? Filter = null, bool IncludeDisabled = false, bool All = false);
 

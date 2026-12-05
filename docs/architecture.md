@@ -1,10 +1,10 @@
 # Architecture
 
-OpenDeploy is split into parts that each do one job. Everything but the console is done; the console is being ported from the [PowerShell prototype](../prototype/powershell).
+OpenDeploy is split into parts that each do one job. All of them work today; the console's package editor is still being ported from the [PowerShell prototype](../prototype/powershell).
 
 ```
                  ┌──────────────────────┐
-                 │  OpenDeploy Console  │   WPF desktop app (planned)
+                 │  OpenDeploy Console  │   WPF desktop app
                  └──────────┬───────────┘
                             │ local API
 ┌──────────────┐   ┌────────▼─────────────┐   manifests + installers   ┌────────────────────────┐
@@ -29,7 +29,8 @@ OpenDeploy is split into parts that each do one job. Everything but the console 
 | `OpenDeploy.Engine` | Done | The push engine: copies files over `ADMIN$`, creates and starts the runner service through the Service Control Manager, follows progress, waits out restarts, cleans up, saves history. The computer is reached through `IRemoteHost`, so the whole flow is tested with simulated computers. |
 | `OpenDeploy.Server` | Done | `opendeploy-server.exe`, a Windows service hosting the engine. Runs deployments as its own account, keeps live state for the API, saves history. Listens only on the local named pipe `\\.\pipe\OpenDeploy`, open to administrators, the service account and accounts listed in `server.json`. See [server.md](server.md). |
 | `OpenDeploy.Client` | Done | The API's message types and a client over the named pipe, for the console and the command line. |
-| `OpenDeploy.Console` | Next | WPF desktop app. Talks only to the server, so later it can manage a server on another machine. |
+| `OpenDeploy.Presentation` | Done | The console's screens as view models: packages, library, deployments, the deploy and Active Directory dialogs. No WPF, so they're tested on any platform against a simulated server. |
+| `OpenDeploy.Desktop` | Testing | `OpenDeployConsole.exe`, the WPF views over Presentation. Talks only to the server, so later it can manage a server on another machine. Package editing is next. |
 | Installer | Planned | MSI built with the WiX Toolset; installs the server and console. |
 
 ## How a deployment works

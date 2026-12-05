@@ -10,7 +10,7 @@ namespace OpenDeploy.Client;
 /// named pipe \\.\pipe\OpenDeploy, which only administrators and the service account
 /// can open. Elsewhere (development and tests) it uses a Unix domain socket.
 /// </summary>
-public sealed class ServerClient : IDisposable
+public sealed class ServerClient : IOpenDeployServer, IDisposable
 {
     public const string DefaultPipeName = "OpenDeploy";
 
@@ -69,6 +69,9 @@ public sealed class ServerClient : IDisposable
     public Task<ServerStatus> GetStatusAsync(CancellationToken ct = default) => Get<ServerStatus>("api/status", ct);
 
     public Task<List<PackageSummary>> GetPackagesAsync(CancellationToken ct = default) => Get<List<PackageSummary>>("api/packages", ct);
+
+    public Task<PackageDetail> GetPackageAsync(string name, CancellationToken ct = default) =>
+        Get<PackageDetail>("api/packages/" + Uri.EscapeDataString(name), ct);
 
     public Task<List<string>> ValidatePackageAsync(string name, CancellationToken ct = default) =>
         Get<List<string>>($"api/packages/{Uri.EscapeDataString(name)}/problems", ct);

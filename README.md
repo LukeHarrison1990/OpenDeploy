@@ -2,7 +2,7 @@
 
 Free, open-source software deployment for Windows networks. Push installers to many computers at once, with no agent to install on them, multi-step packages, conditions, nested packages, and a ready-made package library built on the [WinGet community repository](https://github.com/microsoft/winget-pkgs).
 
-> **Status: early development (v0.1 in progress).** Packages, the package library, deploying to computers (by name, from a file or from Active Directory) and the background server work today. The desktop console is next; until it's ready, the [PowerShell prototype](prototype/powershell) has a working GUI that uses the same packages and history. See the [roadmap](docs/roadmap.md).
+> **Status: early development (v0.1 in progress).** Packages, the package library, deploying to computers (by name, from a file or from Active Directory), the background server and the desktop console work today. Editing packages in the console is next; until then, use the [PowerShell prototype](prototype/powershell)'s editor or edit `package.yaml` by hand. See the [roadmap](docs/roadmap.md).
 
 ## What it does
 
@@ -13,7 +13,18 @@ Free, open-source software deployment for Windows networks. Push installers to m
 
 ## Try it
 
-Download `opendeploy-win-x64` from the latest build (**Actions** > **CI** > the newest run > **Artifacts**), unzip it, and open a terminal in that folder:
+Download `opendeploy-win-x64` from the latest build (**Actions** > **CI** > the newest run > **Artifacts**) and unzip it somewhere permanent, such as `C:\Program Files\OpenDeploy`.
+
+**With the console.** Install the [OpenDeploy Server](docs/server.md) service (once, as administrator), then open `OpenDeployConsole.exe`:
+
+```powershell
+.\opendeploy-server install --account CONTOSO\svc-opendeploy
+.\OpenDeployConsole
+```
+
+Import packages from the **Package Library**, deploy them from **Packages**, and follow each computer's progress in **Deployments**. Deployments run in the server, so closing the console doesn't stop them.
+
+**From the command line,** in a terminal in that folder:
 
 ```powershell
 .\opendeploy library popular
@@ -39,10 +50,13 @@ Packages are kept in `C:\ProgramData\OpenDeploy\Packages`, the same place the Po
 | `src/OpenDeploy.Protocol` | The job and result files the engine and runner exchange |
 | `src/OpenDeploy.Server` | `opendeploy-server.exe`, the Windows service: runs deployments in the background and serves the console |
 | `src/OpenDeploy.Client` | Talks to the server over its local named pipe; used by the command line and the console |
+| `src/OpenDeploy.Presentation` | The console's screens and logic (view models), kept free of WPF so they're tested on any platform |
+| `src/OpenDeploy.Desktop` | `OpenDeployConsole.exe`, the WPF desktop console |
 | `src/OpenDeploy.Cli` | The `opendeploy` command-line tool |
 | `tests/OpenDeploy.Core.Tests` | Tests for packages and the library, including real WinGet manifests |
 | `tests/OpenDeploy.Engine.Tests` | Tests for the agent and engine, with simulated computers (including restarts) |
 | `tests/OpenDeploy.Server.Tests` | End-to-end tests of the server's API through the real client |
+| `tests/OpenDeploy.Presentation.Tests` | Tests of the console's screens against a simulated server |
 | `prototype/powershell` | The working PowerShell prototype (engine and GUI), kept as a reference |
 | `docs` | [Architecture](docs/architecture.md), [package format](docs/package-format.md), [package library](docs/package-library.md), [server](docs/server.md), [roadmap](docs/roadmap.md) |
 
@@ -51,7 +65,7 @@ Packages are kept in `C:\ProgramData\OpenDeploy\Packages`, the same place the Po
 ```powershell
 dotnet build OpenDeploy.slnx     # compile everything
 dotnet test OpenDeploy.slnx      # run the tests
-.\build.ps1                      # opendeploy.exe, opendeploy-server.exe and the runners, in artifacts\opendeploy
+.\build.ps1                      # the console, opendeploy.exe, opendeploy-server.exe and the runners, in artifacts\opendeploy
 ```
 
 `build.ps1` builds the runners with Native AOT, which needs Visual Studio's "Desktop development with C++" workload. Without it, use `.\build.ps1 -NoAot`. See [CONTRIBUTING.md](CONTRIBUTING.md) for more.

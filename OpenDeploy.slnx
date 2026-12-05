@@ -4,7 +4,9 @@
     <Project Path="src/OpenDeploy.Cli/OpenDeploy.Cli.csproj" />
     <Project Path="src/OpenDeploy.Client/OpenDeploy.Client.csproj" />
     <Project Path="src/OpenDeploy.Core/OpenDeploy.Core.csproj" />
+    <Project Path="src/OpenDeploy.Desktop/OpenDeploy.Desktop.csproj" />
     <Project Path="src/OpenDeploy.Engine/OpenDeploy.Engine.csproj" />
+    <Project Path="src/OpenDeploy.Presentation/OpenDeploy.Presentation.csproj" />
     <Project Path="src/OpenDeploy.Protocol/OpenDeploy.Protocol.csproj" />
     <Project Path="src/OpenDeploy.Runner/OpenDeploy.Runner.csproj" />
     <Project Path="src/OpenDeploy.Server/OpenDeploy.Server.csproj" />
@@ -12,6 +14,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/OpenDeploy.Core.Tests/OpenDeploy.Core.Tests.csproj" />
     <Project Path="tests/OpenDeploy.Engine.Tests/OpenDeploy.Engine.Tests.csproj" />
+    <Project Path="tests/OpenDeploy.Presentation.Tests/OpenDeploy.Presentation.Tests.csproj" />
     <Project Path="tests/OpenDeploy.Server.Tests/OpenDeploy.Server.Tests.csproj" />
   </Folder>
 </Solution>

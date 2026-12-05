@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>OpenDeploy.Presentation</RootNamespace>
+    <Description>The OpenDeploy Console's screens and logic, without the WPF views, so they can be tested on any platform.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenDeploy.Client\OpenDeploy.Client.csproj" />
+    <ProjectReference Include="..\OpenDeploy.Core\OpenDeploy.Core.csproj" />
+    <ProjectReference Include="..\OpenDeploy.Protocol\OpenDeploy.Protocol.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenDeploy.Presentation.Tests" />
+  </ItemGroup>
+</Project>

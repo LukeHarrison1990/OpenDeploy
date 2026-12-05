@@ -23,6 +23,8 @@ Use test machines you can rebuild. A few things help:
 - **Package versions live in one place:** `Directory.Packages.props`. Add a `PackageReference` without a version in the project, and its version there.
 - **Package files must stay compatible.** `package.yaml` files written by older versions, and by the PowerShell prototype, must keep loading. Add new keys rather than renaming old ones, and add a test with an example file.
 - **Tests never touch the network or the machine.** Package library tests read real manifests from `tests/OpenDeploy.Core.Tests/Fixtures/winget`, with `FakeWinGet` standing in for GitHub and download sites. Engine tests use `FakeRemoteHost`, a pretend computer whose `ADMIN$` is a temporary folder and whose "service" runs the real agent against `FakeTargetSystem`. Server tests start the real server on a Unix socket in a temporary folder and use the real client, with the same simulated computers.
+
+The console keeps its logic in `OpenDeploy.Presentation` (plain .NET, no WPF), tested against a simulated server and a simulated user who answers dialogs. `OpenDeploy.Desktop` holds only XAML and a little glue, and builds on Windows only.
 - **The runner must stay Native AOT-compatible.** `OpenDeploy.Protocol` and `OpenDeploy.Agent` are marked `IsAotCompatible`, so the build warns about anything that would break it: no reflection-based JSON, no dynamic code.
 - **Wording.** Messages are written for busy IT staff: plain words, what happened, and what to do about it.
 
