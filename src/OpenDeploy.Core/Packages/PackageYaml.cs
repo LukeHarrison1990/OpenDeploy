@@ -61,7 +61,7 @@ public static class PackageYaml
     [
         "Name", "Type", "Enabled", "ErrorMode", "TimeoutMinutes", "SuccessCodes", "Managed", "Conditions",
         "File", "Parameters", "Command", "Script", "Source", "Destination", "Application",
-        "DelaySeconds", "Seconds", "Text", "Package",
+        "DelaySeconds", "Seconds", "Text", "Package", "IncludeFolder",
     ];
 
     private static PackageStep StepFromMap(YamlMap m)
@@ -88,6 +88,7 @@ public static class PackageYaml
             Seconds = m.GetInt("Seconds"),
             Text = m.GetString("Text"),
             Package = m.GetString("Package"),
+            IncludeFolder = m.GetBool("IncludeFolder") ?? false,
             Extra = Rest(m, StepKeys),
         };
     }
@@ -95,7 +96,7 @@ public static class PackageYaml
     private static readonly string[] ConditionKeys =
     [
         "Type", "Value", "MinVersion", "MaxVersion", "ProductType", "NameLike", "State", "Path",
-        "ValueName", "Version", "Name", "Script", "Managed",
+        "ValueName", "Version", "Name", "Script", "Managed", "Release",
     ];
 
     private static Condition ConditionFromMap(YamlMap m)
@@ -112,6 +113,7 @@ public static class PackageYaml
             MaxVersion = m.GetString("MaxVersion"),
             ProductType = m.GetStringList("ProductType"),
             NameLike = m.GetString("NameLike"),
+            Release = m.GetStringList("Release"),
             State = m.GetString("State"),
             Path = m.GetString("Path"),
             ValueName = m.GetString("ValueName"),
@@ -193,6 +195,10 @@ public static class PackageYaml
             m.Add(new("Enabled", false));
         }
         Add(m, "File", s.File);
+        if (s.IncludeFolder)
+        {
+            m.Add(new("IncludeFolder", true));
+        }
         Add(m, "Parameters", s.Parameters);
         Add(m, "Command", s.Command);
         Add(m, "Script", s.Script);
@@ -249,6 +255,10 @@ public static class PackageYaml
         }
         Add(m, "Path", c.Path);
         Add(m, "ValueName", c.ValueName);
+        if (c.Release.Count > 0)
+        {
+            m.Add(new("Release", c.Release));
+        }
         if (c.ProductType.Count > 0)
         {
             m.Add(new("ProductType", c.ProductType));

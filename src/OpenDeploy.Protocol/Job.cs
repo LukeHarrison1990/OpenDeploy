@@ -70,6 +70,9 @@ public sealed class JobCondition
     public string? MaxVersion { get; set; }
     public List<string> ProductType { get; set; } = [];
     public string? NameLike { get; set; }
+
+    /// <summary>OS: Windows release names (<see cref="WindowsReleases"/>), any of which will do.</summary>
+    public List<string> Release { get; set; } = [];
     public string? State { get; set; }
     public string? Path { get; set; }
     public string? ValueName { get; set; }

@@ -27,6 +27,14 @@ public sealed class PackagesViewModel : ObservableObject
         NewGroupCommand = new AsyncCommand(() => EditGroupAsync(null), () => _session.IsConnected && _packages.Count > 0);
         EditGroupCommand = new AsyncCommand(() => EditGroupAsync((_selected as GroupRow)?.Group), () => _selected is GroupRow && _session.IsConnected);
         DeleteGroupCommand = new AsyncCommand(DeleteGroupAsync, () => _selected is GroupRow && _session.IsConnected);
+        NewPackageCommand = new AsyncCommand(() => NewPackageAsync(null), () => _session.IsConnected);
+        NewFromInstallerCommand = new AsyncCommand(NewFromInstallerAsync, () => _session.IsConnected);
+        ImportPdqCommand = new AsyncCommand(ImportPdqAsync, () => _session.IsConnected);
+        ImportCommand = new AsyncCommand(ImportFileAsync, () => _session.IsConnected);
+        ExportCommand = new Command(Export, () => _session.IsConnected && _all.Count > 0);
+        EditCommand = new AsyncCommand(EditAsync, () => _selected is not null && _session.IsConnected);
+        DuplicateCommand = new AsyncCommand(DuplicateAsync, () => _selected is PackageRow && _session.IsConnected);
+        DeleteCommand = new AsyncCommand(DeleteAsync, () => _selected is not null && _session.IsConnected);
     }
 
     public ObservableCollection<PackageListRow> Items { get; } = [];
@@ -67,6 +75,28 @@ public sealed class PackagesViewModel : ObservableObject
     public AsyncCommand EditGroupCommand { get; }
 
     public AsyncCommand DeleteGroupCommand { get; }
+
+    public AsyncCommand NewPackageCommand { get; }
+
+    /// <summary>Pick an .msi or .exe, and start a package from it.</summary>
+    public AsyncCommand NewFromInstallerCommand { get; }
+
+    /// <summary>Brings packages (and folders, as groups) across from PDQ Deploy.</summary>
+    public AsyncCommand ImportPdqCommand { get; }
+
+    /// <summary>Imports an OpenDeploy export (.odpack) or PDQ Deploy export (.xml).</summary>
+    public AsyncCommand ImportCommand { get; }
+
+    /// <summary>Saves packages and groups to an OpenDeploy export file.</summary>
+    public Command ExportCommand { get; }
+
+    /// <summary>Opens the selected package (or group) for editing.</summary>
+    public AsyncCommand EditCommand { get; }
+
+    public AsyncCommand DuplicateCommand { get; }
+
+    /// <summary>Deletes the selected package (or group).</summary>
+    public AsyncCommand DeleteCommand { get; }
 
     public string CountText
     {
@@ -137,6 +167,144 @@ public sealed class PackagesViewModel : ObservableObject
         PackageRow p => new DeploySelection([p.Name]),
         _ => null,
     };
+
+    private Task NewFromInstallerAsync()
+    {
+        var file = _session.Ui.PickFile("Choose the installer", "Installers (*.msi;*.exe;*.msp;*.msu)|*.msi;*.exe;*.msp;*.msu|All files (*.*)|*.*");
+        return file is null ? Task.CompletedTask : NewPackageAsync(file);
+    }
+
+    private Task NewPackageAsync(string? installer)
+    {
+        var editor = new PackageEditorViewModel(_session, [.. _packages.Select(p => p.Name)]);
+        if (installer is not null)
+        {
+            editor.AddLocalFile(installer);
+        }
+        return OpenEditorAsync(editor);
+    }
+
+    private async Task EditAsync()
+    {
+        switch (_selected)
+        {
+            case GroupRow g:
+                await EditGroupAsync(g.Group).ConfigureAwait(true);
+                break;
+            case PackageRow p:
+                PackageSource? source = null;
+                if (await _session.RunAsync($"Opening {p.Name}", async () => source = await _session.Server.GetPackageSourceAsync(p.Name).ConfigureAwait(true)).ConfigureAwait(true) &&
+                    source is not null)
+                {
+                    await OpenEditorAsync(new PackageEditorViewModel(_session, [.. _packages.Select(x => x.Name)], source)).ConfigureAwait(true);
+                }
+                break;
+        }
+    }
+
+    private Task ImportPdqAsync() => RunImportAsync(new PdqImportViewModel(_session));
+
+    private async Task ImportFileAsync()
+    {
+        var file = _session.Ui.PickFile("Import packages",
+            "OpenDeploy and PDQ Deploy exports (*.odpack;*.xml)|*.odpack;*.xml|OpenDeploy exports (*.odpack)|*.odpack|PDQ Deploy exports (*.xml)|*.xml");
+        if (file is null)
+        {
+            return;
+        }
+        if (Path.GetExtension(file).Equals(".xml", StringComparison.OrdinalIgnoreCase))
+        {
+            var pdq = new PdqImportViewModel(_session);
+            if (await pdq.LoadFilesAsync([file]).ConfigureAwait(true))
+            {
+                await RunImportAsync(pdq).ConfigureAwait(true);
+            }
+            return;
+        }
+        var archive = new ArchiveImportViewModel(_session);
+        if (await archive.LoadFileAsync(file).ConfigureAwait(true))
+        {
+            await RunImportAsync(archive).ConfigureAwait(true);
+        }
+    }
+
+    private void Export()
+    {
+        _session.Ui.ShowDialog(new ExportViewModel(_session, _packages, _groups, _selected?.Name));
+    }
+
+    private async Task RunImportAsync(ImportViewModel import)
+    {
+        _session.Ui.ShowDialog(import);
+        if (import.Result is { } result)
+        {
+            await _session.RunAsync("Loading packages", LoadAsync).ConfigureAwait(true);
+            if (result.Imported.Count > 0)
+            {
+                Select(result.Imported[0], group: false);
+            }
+        }
+    }
+
+    private async Task OpenEditorAsync(PackageEditorViewModel editor)
+    {
+        _session.Ui.ShowDialog(editor);
+        // Reload even if it was closed without the final OK: an earlier save may have gone through.
+        if (editor.SavedName is { } name)
+        {
+            await _session.RunAsync("Loading packages", LoadAsync).ConfigureAwait(true);
+            Select(name, group: false);
+        }
+    }
+
+    private async Task DuplicateAsync()
+    {
+        if (_selected is not PackageRow p)
+        {
+            return;
+        }
+        var name = $"{p.Name} (copy)";
+        for (var n = 2; _packages.Any(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); n++)
+        {
+            name = $"{p.Name} (copy {n})";
+        }
+        PackageSource? source = null;
+        if (await _session.RunAsync($"Copying {p.Name}", async () =>
+            {
+                var copy = await _session.Server.CopyPackageAsync(p.Name, name).ConfigureAwait(true);
+                source = await _session.Server.GetPackageSourceAsync(copy.Name).ConfigureAwait(true);
+                await LoadAsync().ConfigureAwait(true);
+            }).ConfigureAwait(true) && source is not null)
+        {
+            Select(source.Name, group: false);
+            // Straight into the editor, so the copy can be renamed and changed.
+            await OpenEditorAsync(new PackageEditorViewModel(_session, [.. _packages.Select(x => x.Name)], source)).ConfigureAwait(true);
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_selected is GroupRow)
+        {
+            await DeleteGroupAsync().ConfigureAwait(true);
+            return;
+        }
+        if (_selected is not PackageRow p)
+        {
+            return;
+        }
+        var inGroups = _groups.Where(g => g.Packages.Contains(p.Name, StringComparer.OrdinalIgnoreCase)).Select(g => g.Name).ToList();
+        var text = $"Delete the package '{p.Name}' and its files?\n\nThis can't be undone. Its deployment history is kept." +
+                   (inGroups.Count > 0 ? $"\n\nIt's in {(inGroups.Count == 1 ? "the group" : "these groups")}: {string.Join(", ", inGroups)}. Those will show it as missing until you edit them." : string.Empty);
+        if (!_session.Ui.Confirm(text, "Delete package"))
+        {
+            return;
+        }
+        if (await _session.RunAsync($"Deleting {p.Name}", () => _session.Server.DeletePackageAsync(p.Name)).ConfigureAwait(true))
+        {
+            await _session.RunAsync("Loading packages", LoadAsync).ConfigureAwait(true);
+        }
+    }
 
     private async Task EditGroupAsync(GroupView? group)
     {

@@ -4,7 +4,16 @@
 
 ## Installing
 
-Run as administrator, from the folder that holds `opendeploy-server.exe` and the `runners` folder:
+The installer (`OpenDeploy-<version>.msi`) is the easy way: choose **Console and Server** or **Server only**, enter the service account and its password (checked before anything is installed), and choose whether consoles on other computers may connect. To install it silently:
+
+```powershell
+msiexec /i OpenDeploy-0.1.0.msi /qn ADDLOCAL=Server SERVICEACCOUNT=CONTOSO\svc-deploy SERVICEPASSWORD=...
+msiexec /i OpenDeploy-0.1.0.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01
+```
+
+Add `NETWORK=0` to keep the server to this computer, or `NETWORKPORT=9000` for another port. Upgrading asks for the account's password again (it isn't stored). A service installed by hand before is replaced.
+
+Without the installer, run as administrator, from the folder that holds `opendeploy-server.exe` and the `runners` folder:
 
 ```powershell
 .\opendeploy-server install --account CONTOSO\svc-deploy
@@ -22,14 +31,29 @@ The service starts automatically with Windows. To remove it: `.\opendeploy-serve
 
 ## Who can use it
 
-The server only listens on the local named pipe `\\.\pipe\OpenDeploy`; nothing is opened on the network. These can connect:
+Consoles on the server's own computer use the local named pipe `\\.\pipe\OpenDeploy`. Consoles on other computers connect over HTTPS, on port 8455, if that's turned on (the installer's tick box, or `--network`). Either way, these can connect:
 
 - **Administrators** on the server's computer (from an elevated window);
 - the **service account**;
 - the **person who installed it** (elevated or not);
 - anyone added with `--allow`, e.g. `--allow "CONTOSO\IT Desktop Team"`.
 
-The list is kept in `C:\ProgramData\OpenDeploy\server.json`. Restart the service after editing it.
+The list is kept in `C:\ProgramData\OpenDeploy\server.json`. Add to it with `opendeploy-server allow "CONTOSO\IT Desktop Team"`, then restart the service.
+
+## Consoles on other computers
+
+```powershell
+.\opendeploy-server configure --network          # port 8455; or --network 9000
+.\opendeploy-server configure --no-network       # this computer only
+```
+
+Then restart the service, and open TCP port 8455 in the server's firewall (the installer does this for you).
+
+- **Signing in.** The console signs in as whoever is using it, with their Windows account (Kerberos, or NTLM), so there's no separate password. Only the people in the list above are let in; anyone else is told who they're signed in as and how to be added.
+- **Encryption.** Connections use HTTPS. The server makes its own certificate the first time (for its name, valid for 10 years) and keeps it in the computer's certificate store (Local Computer > Personal, "OpenDeploy Server").
+- **Trusting the server.** The first time a console connects, it shows the certificate's fingerprint and asks whether to trust it, then remembers it. To check the fingerprint, run `.\opendeploy-server certificate` on the server. If the certificate changes (say the server is rebuilt), the console says so and asks again through **Change server**.
+
+On the console, the server is chosen when it first opens (if there's none on that computer), or with **Change server** in the sidebar: enter `deploy01`, `deploy01.school.local`, an IP address, or `name:port`.
 
 ## Using it from the command line
 
@@ -66,6 +90,12 @@ The console and command line use a small JSON-over-HTTP API on the pipe. The cli
 | `GET /api/status` | Version, computer, service account, data folder, running deployments |
 | `GET /api/packages` | All packages |
 | `GET /api/packages/{name}` | A package's steps and conditions in plain English, its files and any problems |
+| `GET /api/packages/{name}/source` | A package's package.yaml text, its files and any problems (for the editor) |
+| `POST /api/packages/save` | Saves a new, changed or renamed package from its YAML (`oldName` for an existing one); groups follow a rename |
+| `POST /api/packages/{name}/copy` | Copies a package and its files under a new name |
+| `DELETE /api/packages/{name}` | Deletes a package and its files |
+| `PUT /api/packages/{name}/files?path=` | Uploads a file into the package (streamed; no size limit) |
+| `DELETE /api/packages/{name}/files?path=` | Deletes a file from the package |
 | `GET /api/packages/{name}/problems` | What would stop a package deploying (empty when ready) |
 | `GET /api/groups` | Package groups, with their packages in order and any problems |
 | `GET /api/groups/{name}` | One package group |

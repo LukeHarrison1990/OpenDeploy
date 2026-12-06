@@ -1,0 +1,9 @@
+<Project>
+  <!-- The installer is built on its own (after build.ps1), not with the rest of the solution. -->
+  <PropertyGroup>
+    <Version Condition="'$(Version)' == ''">0.1.0</Version>
+    <Company>OpenDeploy</Company>
+    <Product>OpenDeploy</Product>
+    <Copyright>Copyright (c) OpenDeploy contributors</Copyright>
+  </PropertyGroup>
+</Project>

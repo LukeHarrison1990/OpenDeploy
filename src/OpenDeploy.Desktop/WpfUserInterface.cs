@@ -41,6 +41,20 @@ internal sealed class WpfUserInterface : IUserInterface
         return picked == true ? dialog.FileName : null;
     }
 
+    public string? SaveFile(string title, string filter, string suggestedName)
+    {
+        var dialog = new SaveFileDialog { Title = title, Filter = filter, FileName = suggestedName, OverwritePrompt = true, AddExtension = true };
+        var picked = Owner is { } owner ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+        return picked == true ? dialog.FileName : null;
+    }
+
+    public IReadOnlyList<string> PickFiles(string title, string filter)
+    {
+        var dialog = new OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true, Multiselect = true };
+        var picked = Owner is { } owner ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+        return picked == true ? dialog.FileNames : [];
+    }
+
     public bool ShowDialog(DialogViewModel dialog)
     {
         Window window = dialog switch
@@ -48,6 +62,10 @@ internal sealed class WpfUserInterface : IUserInterface
             DeployViewModel => new DeployWindow(),
             DirectoryPickerViewModel => new DirectoryWindow(),
             GroupEditorViewModel => new GroupEditorWindow(),
+            PackageEditorViewModel => new PackageEditorWindow(),
+            ImportViewModel => new ImportWindow(),
+            ConnectViewModel => new ConnectWindow(),
+            ExportViewModel => new ExportWindow(),
             _ => throw new NotSupportedException($"No window for {dialog.GetType().Name}."),
         };
         window.DataContext = dialog;

@@ -52,9 +52,9 @@ public partial class MainWindow : Window
 
     private void PackageRow_DoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Left && _model.Packages.DeployCommand.CanExecute(null))
+        if (e.ChangedButton == MouseButton.Left && _model.Packages.EditCommand.CanExecute(null))
         {
-            _model.Packages.DeployCommand.Execute(null);
+            _model.Packages.EditCommand.Execute(null);
             e.Handled = true;
         }
     }

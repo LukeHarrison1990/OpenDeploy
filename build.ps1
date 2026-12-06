@@ -13,10 +13,12 @@
 .EXAMPLE
     .\build.ps1
     .\build.ps1 -NoAot
+    .\build.ps1 -Version 0.2.0
 #>
 [CmdletBinding()]
 param(
     [switch] $NoAot,
+    [string] $Version,
     [string] $Configuration = 'Release',
     [string] $Output = (Join-Path $PSScriptRoot 'artifacts\opendeploy')
 )
@@ -31,17 +33,20 @@ function Invoke-Dotnet {
 
 if (Test-Path $Output) { Remove-Item $Output -Recurse -Force }
 
+# Every program reports this version (Directory.Build.props has the default).
+$versionArgs = if ($Version) { @("-p:Version=$Version") } else { @() }
+
 Write-Host 'Building opendeploy.exe' -ForegroundColor Cyan
 Invoke-Dotnet publish (Join-Path $PSScriptRoot 'src\OpenDeploy.Cli') -c $Configuration -r win-x64 --self-contained `
-    '-p:PublishSingleFile=true' '-p:DebugType=none' -o $Output
+    '-p:PublishSingleFile=true' '-p:DebugType=none' @versionArgs -o $Output
 
 Write-Host 'Building opendeploy-server.exe' -ForegroundColor Cyan
 Invoke-Dotnet publish (Join-Path $PSScriptRoot 'src\OpenDeploy.Server') -c $Configuration -r win-x64 --self-contained `
-    '-p:PublishSingleFile=true' '-p:EnableCompressionInSingleFile=true' '-p:DebugType=none' -o $Output
+    '-p:PublishSingleFile=true' '-p:EnableCompressionInSingleFile=true' '-p:DebugType=none' @versionArgs -o $Output
 
 Write-Host 'Building OpenDeployConsole.exe' -ForegroundColor Cyan
 Invoke-Dotnet publish (Join-Path $PSScriptRoot 'src\OpenDeploy.Desktop') -c $Configuration -r win-x64 --self-contained `
-    '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:EnableCompressionInSingleFile=true' '-p:DebugType=none' -o $Output
+    '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:EnableCompressionInSingleFile=true' '-p:DebugType=none' @versionArgs -o $Output
 
 foreach ($rid in 'win-x64', 'win-x86') {
     Write-Host "Building the $rid runner" -ForegroundColor Cyan
@@ -49,9 +54,9 @@ foreach ($rid in 'win-x64', 'win-x86') {
     $runner = Join-Path $PSScriptRoot 'src\OpenDeploy.Runner'
     if ($NoAot) {
         Invoke-Dotnet publish $runner -c $Configuration -r $rid --self-contained '-p:PublishAot=false' '-p:PublishSingleFile=true' `
-            '-p:PublishTrimmed=true' '-p:EnableCompressionInSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:DebugType=none' -o $out
+            '-p:PublishTrimmed=true' '-p:EnableCompressionInSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:DebugType=none' @versionArgs -o $out
     } else {
-        Invoke-Dotnet publish $runner -c $Configuration -r $rid '-p:DebugType=none' -o $out
+        Invoke-Dotnet publish $runner -c $Configuration -r $rid '-p:DebugType=none' @versionArgs -o $out
     }
     Get-ChildItem $out -Exclude 'ODRunner.exe' | Remove-Item -Recurse -Force
 }

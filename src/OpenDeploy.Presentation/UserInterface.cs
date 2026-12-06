@@ -18,6 +18,12 @@ public interface IUserInterface
     /// <summary>Lets the person choose a file; null if they cancel. Filter is in the "Text files (*.txt)|*.txt" form.</summary>
     string? PickFile(string title, string filter);
 
+    /// <summary>Asks where to save a file. Null if cancelled.</summary>
+    string? SaveFile(string title, string filter, string suggestedName);
+
+    /// <summary>Lets the person choose one or more files; empty if they cancel.</summary>
+    IReadOnlyList<string> PickFiles(string title, string filter);
+
     /// <summary>Shows a dialog for the view model and waits for it to close; true if it closed with OK.</summary>
     bool ShowDialog(DialogViewModel dialog);
 

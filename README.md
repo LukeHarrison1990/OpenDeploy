@@ -1,13 +1,18 @@
+<p align="center"><img src="assets/logo.svg" width="96" alt=""></p>
+
 # OpenDeploy
 
 Free, open-source software deployment for Windows networks. Push installers to many computers at once, with no agent to install on them, multi-step packages, conditions, nested packages, and a ready-made package library built on the [WinGet community repository](https://github.com/microsoft/winget-pkgs).
 
-> **Status: early development (v0.1 in progress).** Packages, the package library, deploying to computers (by name, from a file or from Active Directory), the background server and the desktop console work today. Editing packages in the console is next; until then, use the [PowerShell prototype](prototype/powershell)'s editor or edit `package.yaml` by hand. See the [roadmap](docs/roadmap.md).
+> **Status: early development (v0.1 in progress).** Packages and the package editor, the package library, groups, deploying to computers (by name, from a file or from Active Directory), the background server, the desktop console (on the server or on another computer) and the installer work today. See the [roadmap](docs/roadmap.md).
 
 ## What it does
 
 - **Agentless push.** OpenDeploy copies a small runner to each computer over the `ADMIN$` share, runs the package as SYSTEM through a temporary service, then removes everything. There's no WinRM and no software to install on targets first.
 - **Packages with real logic.** Multiple steps (install, command, PowerShell, file copy, uninstall, restart and resume, message, nested package), conditions on the package or on any step, success codes, timeouts and error handling.
+- **Build packages from an installer.** Pick an `.msi` or `.exe` and the editor fills in the name, version, publisher and silent switches (it recognises Inno Setup, NSIS, InstallShield, WiX and Advanced Installer), and for an MSI adds a check so computers that already have it are skipped.
+- **Installers stay where they are.** Point a step at `\\server\share\setup.msi`, as you would in PDQ Deploy, and the server copies it to each computer when it deploys. Or copy it into the package.
+- **Switch from PDQ Deploy.** Import PDQ Deploy packages straight from an installed copy, or from its exported `.xml` files. Folders become groups. Export and import OpenDeploy's own packages too, with or without their installers.
 - **Groups of packages.** Deploy several packages in one go, in order (say, everything a new starter's PC needs), and if one fails on a computer the rest still run, and the console tells you which failed where. Save them as a group to reuse.
 - **Targets from Active Directory.** Browse the domain's OUs, groups and computers, or search it, and add a whole OU or group at once.
 - **A package library that stays current.** Pick an app from the WinGet repository and OpenDeploy downloads the vendor's installer, checks its SHA256 hash, works out the silent switches, and adds a check that skips computers already up to date. Your own changes survive updates.
@@ -17,10 +22,18 @@ Free, open-source software deployment for Windows networks. Push installers to m
 
 Download `opendeploy-win-x64` from the latest build (**Actions** > **CI** > the newest run > **Artifacts**) and unzip it somewhere permanent, such as `C:\Program Files\OpenDeploy`.
 
-**With the console.** Install the [OpenDeploy Server](docs/server.md) service (once, as administrator), then open `OpenDeployConsole.exe`:
+**With the installer.** Download `OpenDeploy-<version>.msi` from the [latest release](https://github.com/LukeHarrison1990/OpenDeploy/releases/latest) and run it. After the MIT licence, choose what to install:
+
+- **Console and Server** on one computer, for a single deployment server;
+- **Server only**, managed from consoles on other computers;
+- **Console only**, for a technician's computer: enter the server's name, or leave it for the console to ask.
+
+For the server, enter the account it deploys as (see [the server](docs/server.md)); the installer checks it before going on. Then open **OpenDeploy Console** from the Start menu.
+
+**Without installing,** download `opendeploy-win-x64` from the latest build (**Actions** > **CI** > the newest run > **Artifacts**), install the service, and open the console:
 
 ```powershell
-.\opendeploy-server install --account CONTOSO\svc-opendeploy
+.\opendeploy-server install --account CONTOSO\svc-opendeploy --network
 .\OpenDeployConsole
 ```
 
@@ -51,7 +64,7 @@ Packages are kept in `C:\ProgramData\OpenDeploy\Packages`, the same place the Po
 | `src/OpenDeploy.Agent` | What the runner does: checks conditions, runs steps, records results |
 | `src/OpenDeploy.Protocol` | The job and result files the engine and runner exchange |
 | `src/OpenDeploy.Server` | `opendeploy-server.exe`, the Windows service: runs deployments in the background and serves the console |
-| `src/OpenDeploy.Client` | Talks to the server over its local named pipe; used by the command line and the console |
+| `src/OpenDeploy.Client` | Talks to the server over its local named pipe, or over HTTPS from another computer; used by the command line and the console |
 | `src/OpenDeploy.Presentation` | The console's screens and logic (view models), kept free of WPF so they're tested on any platform |
 | `src/OpenDeploy.Desktop` | `OpenDeployConsole.exe`, the WPF desktop console |
 | `src/OpenDeploy.Cli` | The `opendeploy` command-line tool |
@@ -59,6 +72,8 @@ Packages are kept in `C:\ProgramData\OpenDeploy\Packages`, the same place the Po
 | `tests/OpenDeploy.Engine.Tests` | Tests for the agent and engine, with simulated computers (including restarts) |
 | `tests/OpenDeploy.Server.Tests` | End-to-end tests of the server's API through the real client |
 | `tests/OpenDeploy.Presentation.Tests` | Tests of the console's screens against a simulated server |
+| `installer` | The MSI installer (WiX): licence, setup type, service account and console server pages |
+| `assets` | The logo (SVG) and the Windows icon |
 | `prototype/powershell` | The working PowerShell prototype (engine and GUI), kept as a reference |
 | `docs` | [Architecture](docs/architecture.md), [package format](docs/package-format.md), [package library](docs/package-library.md), [server](docs/server.md), [roadmap](docs/roadmap.md) |
 
@@ -69,6 +84,8 @@ dotnet build OpenDeploy.slnx     # compile everything
 dotnet test OpenDeploy.slnx      # run the tests
 .\build.ps1                      # the console, opendeploy.exe, opendeploy-server.exe and the runners, in artifacts\opendeploy
 ```
+
+To build the installer after `build.ps1`: `dotnet build installer\OpenDeploy.Setup.wixproj -c Release -p:Version=0.1.0`. Pushing a tag such as `v0.1.0` makes GitHub build everything and publish a release with the installer.
 
 `build.ps1` builds the runners with Native AOT, which needs Visual Studio's "Desktop development with C++" workload. Without it, use `.\build.ps1 -NoAot`. See [CONTRIBUTING.md](CONTRIBUTING.md) for more.
 

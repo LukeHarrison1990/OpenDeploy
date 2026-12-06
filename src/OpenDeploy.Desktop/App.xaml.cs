@@ -7,8 +7,9 @@ using OpenDeploy.Presentation;
 namespace OpenDeploy.Desktop;
 
 /// <summary>
-/// Starts the console. Usage: OpenDeployConsole.exe [--endpoint pipe-name]
-/// (the endpoint is only needed for testing against a server started with a different one).
+/// Starts the console, connected to the server it used last: this computer's, or one on the
+/// network. Usage: OpenDeployConsole.exe [--endpoint pipe-name] (only for testing against a
+/// server started with a different pipe).
 /// </summary>
 public partial class App : Application
 {
@@ -25,16 +26,21 @@ public partial class App : Application
         AsyncCommand.UnhandledError = ex => ui.ShowMessage(ex.Message, "OpenDeploy", MessageKind.Error);
         DispatcherUnhandledException += OnUnhandledException;
 
-        var endpoint = ServerClient.DefaultPipeName;
         var i = Array.FindIndex(e.Args, a => a.Equals("--endpoint", StringComparison.OrdinalIgnoreCase));
-        if (i >= 0 && i + 1 < e.Args.Length)
-        {
-            endpoint = e.Args[i + 1];
-        }
-        var client = new ServerClient(endpoint);
-        Exit += (_, _) => client.Dispose();
+        var testEndpoint = i >= 0 && i + 1 < e.Args.Length ? e.Args[i + 1] : null;
+        var connections = new ConnectionStore();
+        var remembered = testEndpoint is null ? connections.Load() : new ConnectionSettings();
+        var client = testEndpoint is null ? connections.Open(remembered) : new ServerClient(testEndpoint);
 
-        var main = new MainViewModel(new Session(client, ui));
+        var session = new Session(client, ui)
+        {
+            InstallerReader = new WindowsInstallerDetails(),
+            PdqDeploy = new PdqDeployLocal(),
+            Connections = testEndpoint is null ? connections : null,
+        };
+        session.UseRemembered(remembered.Server);
+        Exit += (_, _) => (session.Server as IDisposable)?.Dispose();
+        var main = new MainViewModel(session);
         MainWindow = new MainWindow(main);
         MainWindow.Show();
     }

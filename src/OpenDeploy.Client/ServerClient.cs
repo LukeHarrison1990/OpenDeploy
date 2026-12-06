@@ -1,6 +1,11 @@
 using System.IO.Pipes;
+using System.Net;
 using System.Net.Http.Json;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 
 namespace OpenDeploy.Client;
@@ -8,7 +13,9 @@ namespace OpenDeploy.Client;
 /// <summary>
 /// A client for the OpenDeploy Server's API. On Windows it connects to the local
 /// named pipe \\.\pipe\OpenDeploy, which only administrators and the service account
-/// can open. Elsewhere (development and tests) it uses a Unix domain socket.
+/// can open. Elsewhere (development and tests) it uses a Unix domain socket. For a
+/// server on another computer, give its address (https://server:8455): the client
+/// signs in as the current Windows user, and checks the server's certificate.
 /// </summary>
 public sealed class ServerClient : IOpenDeployServer, IDisposable
 {
@@ -16,15 +23,90 @@ public sealed class ServerClient : IOpenDeployServer, IDisposable
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _http;
+    private readonly TimeSpan _timeout;
+    private readonly Uri? _network;
+    private readonly string? _trusted;
+    private X509Certificate2? _untrusted;
 
-    public ServerClient(string endpoint = DefaultPipeName, TimeSpan? timeout = null)
+    /// <param name="endpoint">A pipe name, a socket path, or https://server:port for a server on another computer.</param>
+    /// <param name="timeout">For ordinary requests. Uploads, exports and imports of large installers have no time limit.</param>
+    /// <param name="trustedCertificate">
+    /// For a server on another computer: the SHA-256 fingerprint of its certificate, which the user has
+    /// agreed to trust. Certificates Windows already trusts are accepted too.
+    /// </param>
+    public ServerClient(string endpoint = DefaultPipeName, TimeSpan? timeout = null, string? trustedCertificate = null)
     {
-        var handler = new SocketsHttpHandler { ConnectCallback = (_, ct) => ConnectAsync(endpoint, ct) };
-        _http = new HttpClient(handler)
+        ArgumentNullException.ThrowIfNull(endpoint);
+        _timeout = timeout ?? TimeSpan.FromMinutes(30);
+        if (IsNetworkAddress(endpoint))
         {
-            BaseAddress = new Uri("http://opendeploy/"),
-            Timeout = timeout ?? TimeSpan.FromMinutes(30),
-        };
+            _network = new Uri(endpoint.TrimEnd('/') + "/");
+            _trusted = trustedCertificate;
+            var handler = new SocketsHttpHandler
+            {
+                // Windows sign-in as the person running the console (Kerberos, or NTLM).
+                Credentials = CredentialCache.DefaultNetworkCredentials,
+                PreAuthenticate = true,
+                SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = CheckCertificate },
+            };
+            _http = new HttpClient(handler) { BaseAddress = _network, Timeout = Timeout.InfiniteTimeSpan };
+        }
+        else
+        {
+            var handler = new SocketsHttpHandler { ConnectCallback = (_, ct) => ConnectAsync(endpoint, ct) };
+            _http = new HttpClient(handler) { BaseAddress = new Uri("http://opendeploy/"), Timeout = Timeout.InfiniteTimeSpan };
+        }
+    }
+
+    /// <summary>The network port consoles on other computers use, unless the server's set to another.</summary>
+    public const int DefaultNetworkPort = 8455;
+
+    /// <summary>True for https://… (a server on another computer).</summary>
+    public static bool IsNetworkAddress(string endpoint) =>
+        endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The address for a server name typed by a person: "deploy01", "deploy01.school.local:9000" or a full https:// address.</summary>
+    public static string AddressFor(string server)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        var s = server.Trim().TrimEnd('/');
+        if (IsNetworkAddress(s))
+        {
+            return s;
+        }
+        if (s.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+        {
+            s = s[7..];
+        }
+        if (s.Length == 0 || s.Contains('/', StringComparison.Ordinal) || s.Contains(' ', StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Enter the server's name or IP address, e.g. deploy01 or deploy01.school.local.");
+        }
+        var hasPort = s.StartsWith('[') ? s.Contains("]:", StringComparison.Ordinal) : s.Count(c => c == ':') == 1;
+        return hasPort ? $"https://{s}" : $"https://{s}:{DefaultNetworkPort}";
+    }
+
+    /// <summary>The SHA-256 fingerprint of a certificate, as shown to people and stored by the console.</summary>
+    public static string Fingerprint(X509Certificate certificate)
+    {
+        ArgumentNullException.ThrowIfNull(certificate);
+        return Convert.ToHexString(SHA256.HashData(certificate.GetRawCertData()));
+    }
+
+    private bool CheckCertificate(object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
+    {
+        if (certificate is null)
+        {
+            return false;
+        }
+        if (errors == SslPolicyErrors.None ||
+            (_trusted is not null && Fingerprint(certificate).Equals(_trusted, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+        // Remember it, so the console can show it and ask whether to trust it.
+        _untrusted = new X509Certificate2(certificate);
+        return false;
     }
 
     /// <summary>True when <paramref name="endpoint"/> is a named pipe (Windows, no path separators) rather than a socket file path.</summary>
@@ -72,6 +154,36 @@ public sealed class ServerClient : IOpenDeployServer, IDisposable
 
     public Task<PackageDetail> GetPackageAsync(string name, CancellationToken ct = default) =>
         Get<PackageDetail>("api/packages/" + Uri.EscapeDataString(name), ct);
+
+    public Task<PackageSource> GetPackageSourceAsync(string name, CancellationToken ct = default) =>
+        Get<PackageSource>($"api/packages/{Uri.EscapeDataString(name)}/source", ct);
+
+    public Task<PackageSaved> SavePackageAsync(PackageSaveRequest request, CancellationToken ct = default) =>
+        Post<PackageSaved>("api/packages/save", request, ct);
+
+    public Task<PackageSaved> CopyPackageAsync(string name, string newName, CancellationToken ct = default) =>
+        Post<PackageSaved>($"api/packages/{Uri.EscapeDataString(name)}/copy", new PackageCopyRequest(newName), ct);
+
+    public async Task DeletePackageAsync(string name, CancellationToken ct = default)
+    {
+        using var response = await Send(() => _http.DeleteAsync($"api/packages/{Uri.EscapeDataString(name)}", ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Uploads a file into a package's files folder (replacing one of the same name).</summary>
+    public async Task<PackageFileView> UploadPackageFileAsync(string name, string path, Stream content, CancellationToken ct = default)
+    {
+        using var body = new StreamContent(content, 1 << 16);
+        using var response = await Send(() => _http.PutAsync($"api/packages/{Uri.EscapeDataString(name)}/files?path={Uri.EscapeDataString(path)}", body, ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+        return (await response.Content.ReadFromJsonAsync<PackageFileView>(Json, ct).ConfigureAwait(false))!;
+    }
+
+    public async Task DeletePackageFileAsync(string name, string path, CancellationToken ct = default)
+    {
+        using var response = await Send(() => _http.DeleteAsync($"api/packages/{Uri.EscapeDataString(name)}/files?path={Uri.EscapeDataString(path)}", ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+    }
 
     public Task<List<GroupView>> GetGroupsAsync(CancellationToken ct = default) => Get<List<GroupView>>("api/groups", ct);
 
@@ -128,8 +240,44 @@ public sealed class ServerClient : IOpenDeployServer, IDisposable
     public Task<List<UpdateView>> UpdateAsync(IReadOnlyList<string> packageNames, CancellationToken ct = default) =>
         Post<List<UpdateView>>("api/library/update", packageNames, ct);
 
+    public Task<ImportPreview> PreviewPdqImportAsync(PdqImportRequest request, CancellationToken ct = default) =>
+        Post<ImportPreview>("api/import/pdq/preview", request, ct);
+
+    public Task<ImportSummary> ImportPdqAsync(PdqImportRequest request, CancellationToken ct = default) =>
+        Post<ImportSummary>("api/import/pdq", request, ct);
+
+    public async Task<List<string>> ExportAsync(ExportRequest request, Stream destination, CancellationToken ct = default)
+    {
+        using var response = await Send(() => _http.PostAsJsonAsync("api/export", request, Json, ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+        await response.Content.CopyToAsync(destination, ct).ConfigureAwait(false);
+        var notes = response.Headers.TryGetValues(ExportNotesHeader, out var values) ? values.FirstOrDefault() : null;
+        return notes is null ? [] : JsonSerializer.Deserialize<List<string>>(Convert.FromBase64String(notes), Json) ?? [];
+    }
+
+    /// <summary>Response header on an export: base64 JSON list of notes about anything left out.</summary>
+    public const string ExportNotesHeader = "X-OpenDeploy-Notes";
+
+    public async Task<ArchiveUploaded> UploadImportAsync(Stream archive, CancellationToken ct = default)
+    {
+        using var body = new StreamContent(archive);
+        using var response = await Send(() => _http.PutAsync("api/import/archive", body, ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+        return (await response.Content.ReadFromJsonAsync<ArchiveUploaded>(Json, ct).ConfigureAwait(false))!;
+    }
+
+    public async Task<ImportSummary> ImportArchiveAsync(ArchiveImportRequest request, CancellationToken ct = default)
+    {
+        // Unpacking a large export takes a while: no time limit.
+        using var response = await Send(() => _http.PostAsJsonAsync("api/import/archive", request, Json, ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+        return (await response.Content.ReadFromJsonAsync<ImportSummary>(Json, ct).ConfigureAwait(false))!;
+    }
+
     private async Task<T> Get<T>(string path, CancellationToken ct)
     {
+        using var timeout = Timed(ct);
+        ct = timeout.Token;
         using var response = await Send(() => _http.GetAsync(path, ct)).ConfigureAwait(false);
         await EnsureOk(response, ct).ConfigureAwait(false);
         return (await response.Content.ReadFromJsonAsync<T>(Json, ct).ConfigureAwait(false))!;
@@ -137,21 +285,50 @@ public sealed class ServerClient : IOpenDeployServer, IDisposable
 
     private async Task<T> Post<T>(string path, object body, CancellationToken ct)
     {
+        using var timeout = Timed(ct);
+        ct = timeout.Token;
         using var response = await Send(() => _http.PostAsJsonAsync(path, body, Json, ct)).ConfigureAwait(false);
         await EnsureOk(response, ct).ConfigureAwait(false);
         return (await response.Content.ReadFromJsonAsync<T>(Json, ct).ConfigureAwait(false))!;
     }
 
-    private static async Task<HttpResponseMessage> Send(Func<Task<HttpResponseMessage>> send)
+    /// <summary>The usual time limit, for ordinary requests.</summary>
+    private CancellationTokenSource Timed(CancellationToken ct)
     {
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(_timeout);
+        return cts;
+    }
+
+    private async Task<HttpResponseMessage> Send(Func<Task<HttpResponseMessage>> send)
+    {
+        HttpResponseMessage response;
         try
         {
-            return await send().ConfigureAwait(false);
+            response = await send().ConfigureAwait(false);
         }
         catch (HttpRequestException ex) when (ex.InnerException is ServerUnavailableException unavailable)
         {
             throw unavailable;
         }
+        catch (HttpRequestException ex) when (_network is not null && _untrusted is { } certificate && ex.InnerException is AuthenticationException)
+        {
+            _untrusted = null;
+            throw new UntrustedCertificateException(_network.Host, certificate, ex);
+        }
+        catch (HttpRequestException ex) when (_network is not null && ex.InnerException is SocketException or IOException or AuthenticationException)
+        {
+            throw new ServerUnavailableException(
+                $"Can't reach the OpenDeploy Server at {_network.Host}, port {_network.Port}. Check the name, that the server is running, " +
+                "that it allows consoles from other computers, and that the port is open in its firewall.", ex);
+        }
+        if (_network is not null && response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            response.Dispose();
+            throw new ServerException(
+                $"{_network.Host} didn't accept your Windows sign-in. Sign in to this computer with a domain account that's allowed to use the server.", 401);
+        }
+        return response;
     }
 
     private static async Task EnsureOk(HttpResponseMessage response, CancellationToken ct)
@@ -178,6 +355,22 @@ public sealed class ServerClient : IOpenDeployServer, IDisposable
 public sealed class ServerException(string message, int statusCode) : Exception(message)
 {
     public int StatusCode { get; } = statusCode;
+}
+
+/// <summary>
+/// A server on another computer presented a certificate Windows doesn't trust (usually its own
+/// self-signed one). The console shows its fingerprint and asks whether to trust it.
+/// </summary>
+public sealed class UntrustedCertificateException(string server, X509Certificate2 certificate, Exception inner)
+    : Exception($"The certificate of {server} isn't trusted yet.", inner)
+{
+    public string Server { get; } = server;
+
+    public string Fingerprint { get; } = ServerClient.Fingerprint(certificate);
+
+    public string Subject { get; } = certificate.Subject;
+
+    public DateTime Expires { get; } = certificate.NotAfter;
 }
 
 /// <summary>The OpenDeploy Server isn't running, or can't be reached.</summary>

@@ -30,6 +30,7 @@ public sealed class MainViewModel : ObservableObject
             : DeployAsync(null, null), () => Session.IsConnected);
         OpenDataFolderCommand = new Command(() => Session.Ui.Open(Session.Status!.DataRoot), () => Session.Status is not null);
         HelpCommand = new Command(() => Session.Ui.Open(HelpUrl));
+        ChangeServerCommand = new AsyncCommand(() => ChooseServerAsync(firstRun: false), () => Session.Connections is not null);
         Deployments.Finished += (_, row) => _ = AddNoticeAsync(row.Id);
         Session.PropertyChanged += (_, e) =>
         {
@@ -62,6 +63,9 @@ public sealed class MainViewModel : ObservableObject
     public Command OpenDataFolderCommand { get; }
 
     public Command HelpCommand { get; }
+
+    /// <summary>Connects to another OpenDeploy Server (or this computer's).</summary>
+    public AsyncCommand ChangeServerCommand { get; }
 
     public Screen Screen
     {
@@ -122,8 +126,23 @@ public sealed class MainViewModel : ObservableObject
 
     public string RunningText => Session.Status is { RunningDeployments: > 0 } s ? $"{s.RunningDeployments} running" : string.Empty;
 
-    /// <summary>Loads everything when the window opens.</summary>
-    public Task StartAsync() => RefreshAsync();
+    /// <summary>
+    /// Loads everything when the window opens. With no server on this computer and none chosen yet,
+    /// asks for one first.
+    /// </summary>
+    public Task StartAsync() =>
+        Session.Connections is { HasLocalServer: false } c && c.Load().Server is null
+            ? ChooseServerAsync(firstRun: true)
+            : RefreshAsync();
+
+    private async Task ChooseServerAsync(bool firstRun)
+    {
+        var connect = new ConnectViewModel(Session, Session.Connections!, firstRun);
+        Session.Ui.ShowDialog(connect);
+        // Load whichever server is in use now (a new one, or the old one if cancelled).
+        Notices.Clear();
+        await RefreshAsync().ConfigureAwait(true);
+    }
 
     /// <summary>Reloads everything (F5, the Refresh button, and Retry on the banner).</summary>
     public async Task RefreshAsync()

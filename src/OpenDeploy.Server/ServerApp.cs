@@ -23,6 +23,14 @@ public sealed record ServerSettings
     /// <summary>Accounts or groups, besides Administrators and the service account, allowed to use the server.</summary>
     public IReadOnlyList<string> AllowedUsers { get; init; } = [];
 
+    /// <summary>The TCP port for consoles on other computers (HTTPS with Windows sign-in), or null for this computer only.</summary>
+    public int? NetworkPort { get; init; }
+
+    /// <summary>The HTTPS certificate, in Local Computer > Personal.</summary>
+    public string? CertificateThumbprint { get; init; }
+
+    public const int DefaultNetworkPort = 8455;
+
     public const string SettingsFileName = "server.json";
 
     /// <summary>Reads server.json from the data folder, if there is one.</summary>
@@ -35,19 +43,21 @@ public sealed record ServerSettings
             Paths = paths,
             Endpoint = endpoint ?? stored?.Endpoint ?? ServerClient.DefaultPipeName,
             AllowedUsers = stored?.AllowedUsers ?? [],
+            NetworkPort = stored?.NetworkPort,
+            CertificateThumbprint = stored?.CertificateThumbprint,
         };
     }
 
     public void Save()
     {
         Directory.CreateDirectory(Paths.Root);
-        var stored = new StoredSettings(Endpoint == ServerClient.DefaultPipeName ? null : Endpoint, [.. AllowedUsers]);
+        var stored = new StoredSettings(Endpoint == ServerClient.DefaultPipeName ? null : Endpoint, [.. AllowedUsers], NetworkPort, CertificateThumbprint);
         File.WriteAllText(Path.Combine(Paths.Root, SettingsFileName), JsonSerializer.Serialize(stored, JsonOptions));
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    private sealed record StoredSettings(string? Endpoint, List<string>? AllowedUsers);
+    private sealed record StoredSettings(string? Endpoint, List<string>? AllowedUsers, int? NetworkPort = null, string? CertificateThumbprint = null);
 }
 
 /// <summary>Pieces tests replace: how computers are reached, the runners, Active Directory, timings and the web.</summary>
@@ -58,6 +68,9 @@ public sealed record ServerServices
     public IDirectoryLookup? Directory { get; init; }
     public EngineTimings? Timings { get; init; }
     public HttpMessageHandler? WebHandler { get; init; }
+
+    /// <summary>The HTTPS certificate for the network port (normally from the certificate store).</summary>
+    public System.Security.Cryptography.X509Certificates.X509Certificate2? Certificate { get; init; }
 }
 
 public static partial class ServerApp
@@ -96,6 +109,20 @@ public static partial class ServerApp
             builder.WebHost.ConfigureKestrel(k => k.ListenUnixSocket(settings.Endpoint));
         }
 
+        if (settings.NetworkPort is { } port)
+        {
+            var certificate = services.Certificate;
+            if (certificate is null)
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    throw new PlatformNotSupportedException("Consoles on other computers need the server on Windows.");
+                }
+                (certificate, settings) = ServerCertificate.LoadOrCreate(settings);
+            }
+            NetworkAccess.Listen(builder, port, certificate);
+        }
+
         var runners = services.Runners ?? RunnerFiles.Find(AppContext.BaseDirectory);
         var hostFactory = services.HostFactory ?? DefaultHostFactory();
         var directory = services.Directory ?? (OperatingSystem.IsWindows() ? new ActiveDirectoryLookup() : null);
@@ -113,9 +140,14 @@ public static partial class ServerApp
 
         var app = builder.Build();
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("OpenDeploy.Server");
-        app.Lifetime.ApplicationStarted.Register(() => LogStarted(log, Version, settings.Endpoint, Environment.UserDomainName + "\\" + Environment.UserName));
+        var endpoints = settings.NetworkPort is { } listening ? $"{settings.Endpoint} and port {listening} (HTTPS)" : settings.Endpoint;
+        app.Lifetime.ApplicationStarted.Register(() => LogStarted(log, Version, endpoints, Environment.UserDomainName + "\\" + Environment.UserName));
         app.Lifetime.ApplicationStopped.Register(() => LogStopped(log));
         app.Use(HandleErrors);
+        if (settings.NetworkPort is { } networkPort)
+        {
+            NetworkAccess.Protect(app, networkPort, settings.AllowedUsers);
+        }
         Api.Map(app, runners, directory);
         app.Lifetime.ApplicationStopping.Register(() =>
             app.Services.GetRequiredService<DeploymentManager>().StopAllAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult());
@@ -156,7 +188,7 @@ public static partial class ServerApp
 
     private static int? Status(Exception ex) => ex switch
     {
-        PackageNotFoundException or WinGetPackageNotFoundException or KeyNotFoundException => StatusCodes.Status404NotFound,
+        PackageNotFoundException or WinGetPackageNotFoundException or KeyNotFoundException or FileNotFoundException => StatusCodes.Status404NotFound,
         ArgumentException or InvalidOperationException or FormatException or NoSuitableInstallerException or PlatformNotSupportedException => StatusCodes.Status400BadRequest,
         BadHttpRequestException => StatusCodes.Status400BadRequest,
         _ => null,

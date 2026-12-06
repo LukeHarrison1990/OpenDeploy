@@ -1,0 +1,20 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!--
+    The OpenDeploy installer (OpenDeploy-<version>.msi). Build the programs first with
+    ..\build.ps1, then: dotnet build installer\OpenDeploy.Setup.wixproj -c Release -p:Version=0.1.0
+  -->
+  <PropertyGroup>
+    <OutputName>OpenDeploy-$(Version)</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <Files Condition="'$(Files)' == ''">$(MSBuildThisFileDirectory)..\artifacts\opendeploy</Files>
+    <DefineConstants>Version=$(Version);Files=$(Files);Assets=$(MSBuildThisFileDirectory)..\assets</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" />
+    <PackageReference Include="WixToolset.Util.wixext" />
+    <PackageReference Include="WixToolset.Firewall.wixext" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="Actions\OpenDeploy.Setup.Actions.csproj" />
+  </ItemGroup>
+</Project>

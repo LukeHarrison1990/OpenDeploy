@@ -150,6 +150,137 @@ public sealed class ServerTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task Exports_and_imports_packages()
+    {
+        await Client.UploadPackageFileAsync("Hello", "readme.txt", new MemoryStream([1, 2, 3]));
+        await Client.SaveGroupAsync(new GroupSave("Lab", null, ["Hello"], true, null));
+
+        using var export = new MemoryStream();
+        var notes = await Client.ExportAsync(new ExportRequest([], ["Lab"]), export);
+        Assert.Empty(notes);
+        Assert.True(export.Length > 0);
+
+        // Import it back: the names are taken, so keep both.
+        export.Position = 0;
+        var uploaded = await Client.UploadImportAsync(export);
+        Assert.True(uploaded.IncludesFiles);
+        var p = Assert.Single(uploaded.Preview.Packages);
+        Assert.True(p.Exists);
+        Assert.True(Assert.Single(uploaded.Preview.Groups).Exists);
+
+        var summary = await Client.ImportArchiveAsync(new ArchiveImportRequest(uploaded.Id, IfExists: "KeepBoth"));
+        Assert.Equal(new[] { "Hello (2)" }, summary.Imported);
+        Assert.Equal(new[] { "Lab (2)" }, summary.Groups);
+        Assert.Contains((await Client.GetPackageSourceAsync("Hello (2)")).Files, f => f.Path == "readme.txt");
+
+        // An upload is used once.
+        var again = await Assert.ThrowsAsync<ServerException>(() => Client.ImportArchiveAsync(new ArchiveImportRequest(uploaded.Id)));
+        Assert.Contains("gone", again.Message, StringComparison.Ordinal);
+        var bad = await Assert.ThrowsAsync<ServerException>(() => Client.UploadImportAsync(new MemoryStream("nope"u8.ToArray())));
+        Assert.Contains("isn't an OpenDeploy export", bad.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Imports_from_PDQ_Deploy()
+    {
+        Directory.CreateDirectory(_dir.Combine("repo", "7zip"));
+        File.WriteAllText(_dir.Combine("repo", "7zip", "7z.msi"), "msi");
+        var sep = Path.DirectorySeparatorChar;   // a backslash on Windows, where PDQ runs
+        var xml = $$"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <AdminArsenal.Export Code="PDQDeploy" Name="PDQ Deploy" Version="19.6.29.0" MinimumVersion="15.0">
+              <Folder>
+                <Children type="list">
+                  <Package>
+                    <PackageDefinition name="Definition">
+                      <Steps type="list">
+                        <InstallStep><FileName>$(Repository){{sep}}7zip{{sep}}7z.msi</FileName><Parameters>/qn</Parameters><TypeName>Install</TypeName></InstallStep>
+                      </Steps>
+                    </PackageDefinition>
+                    <Name>7Zip</Name>
+                  </Package>
+                  <Package>
+                    <PackageDefinition name="Definition">
+                      <Steps type="list">
+                        <InstallStep><FileName>{{_dir.Combine("repo", "nope.exe")}}</FileName><TypeName>Install</TypeName></InstallStep>
+                      </Steps>
+                    </PackageDefinition>
+                    <Name>Hello</Name>
+                  </Package>
+                </Children>
+                <Name>Lab</Name>
+                <Path>Lab</Path>
+              </Folder>
+            </AdminArsenal.Export>
+            """;
+        var request = new PdqImportRequest([xml], _dir.Combine("repo"));
+
+        var preview = await Client.PreviewPdqImportAsync(request);
+        Assert.Equal(new[] { "7Zip", "Hello" }, preview.Packages.Select(p => p.Name));
+        Assert.False(preview.Packages[0].Exists);
+        Assert.Empty(preview.Packages[0].MissingFiles);
+        Assert.Contains("removed /qn", preview.Packages[0].Adjusted[0], StringComparison.Ordinal);
+        Assert.True(preview.Packages[1].Exists);                      // the test package is called Hello
+        Assert.Single(preview.Packages[1].MissingFiles);
+        Assert.Equal("Lab", Assert.Single(preview.Groups).Name);
+
+        var summary = await Client.ImportPdqAsync(request with { CopyFiles = true, IfExists = "KeepBoth" });
+        Assert.Equal(new[] { "7Zip", "Hello (2)" }, summary.Imported);
+        Assert.Equal(new[] { "Lab" }, summary.Groups);
+        Assert.Single(summary.Problems);                              // nope.exe couldn't be copied in
+        var source = await Client.GetPackageSourceAsync("7Zip");
+        Assert.Equal("7z.msi", Assert.Single(source.Files).Path);
+        Assert.Empty(source.Problems);
+        Assert.Equal(new[] { "7Zip", "Hello (2)" }, (await Client.GetGroupsAsync()).Single(g => g.Name == "Lab").Packages);
+
+        var bad = await Assert.ThrowsAsync<ServerException>(() => Client.PreviewPdqImportAsync(new PdqImportRequest(["<x/>"], null)));
+        Assert.Contains("isn't a PDQ Deploy export", bad.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Edits_copies_and_deletes_packages_and_their_files()
+    {
+        // A new package, from the editor's YAML.
+        var yaml = "Name: Acme Tool\nVersion: '2.0'\nSteps:\n  - Name: Install\n    Type: Install\n    File: setup.msi\n";
+        var saved = await Client.SavePackageAsync(new PackageSaveRequest(yaml, null));
+        Assert.Equal("Acme Tool", saved.Name);
+        Assert.Contains(saved.Problems, p => p.Contains("setup.msi", StringComparison.Ordinal)); // saved, but not deployable yet
+
+        // A large installer streams in (over the 30 MB default request limit).
+        var big = new byte[31 * 1024 * 1024];
+        big[^1] = 7;
+        var file = await Client.UploadPackageFileAsync("acme tool", "setup.msi", new MemoryStream(big));
+        Assert.Equal(("setup.msi", (long)big.Length), (file.Path, file.Size));
+        await Client.UploadPackageFileAsync("Acme Tool", "extras/readme.txt", new MemoryStream([1, 2, 3]));
+
+        var source = await Client.GetPackageSourceAsync("Acme Tool");
+        Assert.Empty(source.Problems);
+        Assert.Contains("Acme Tool", source.Yaml, StringComparison.Ordinal);
+        Assert.Equal(new[] { Path.Combine("extras", "readme.txt"), "setup.msi" }, source.Files.Select(f => f.Path));
+
+        // Rename it; the files go too.
+        saved = await Client.SavePackageAsync(new PackageSaveRequest(yaml.Replace("Name: Acme Tool", "Name: Acme Tool 2", StringComparison.Ordinal), "Acme Tool"));
+        Assert.Equal("Acme Tool 2", saved.Name);
+        Assert.Equal(2, (await Client.GetPackageSourceAsync("Acme Tool 2")).Files.Count);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ServerException>(() => Client.GetPackageSourceAsync("Acme Tool"))).StatusCode);
+
+        // Bad input is refused with a reason.
+        Assert.Equal(400, (await Assert.ThrowsAsync<ServerException>(() => Client.SavePackageAsync(new PackageSaveRequest(yaml.Replace("Acme Tool", "Hello", StringComparison.Ordinal), null)))).StatusCode);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ServerException>(() => Client.UploadPackageFileAsync("Acme Tool 2", "../../evil.exe", new MemoryStream([1])))).StatusCode);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ServerException>(() => Client.DeletePackageFileAsync("Acme Tool 2", "nope.txt"))).StatusCode);
+
+        await Client.DeletePackageFileAsync("Acme Tool 2", "extras/readme.txt");
+        var copy = await Client.CopyPackageAsync("Acme Tool 2", "Acme Tool (test)");
+        Assert.Empty(copy.Problems);
+        Assert.Equal(new[] { "setup.msi" }, (await Client.GetPackageSourceAsync("Acme Tool (test)")).Files.Select(f => f.Path));
+
+        await Client.DeletePackageAsync("Acme Tool 2");
+        var names = (await Client.GetPackagesAsync()).Select(p => p.Name).ToList();
+        Assert.DoesNotContain("Acme Tool 2", names);
+        Assert.Contains("Acme Tool (test)", names);
+    }
+
+    [Fact]
     public async Task Saves_and_deploys_package_groups()
     {
         var bye = Repo.Create("Bye");

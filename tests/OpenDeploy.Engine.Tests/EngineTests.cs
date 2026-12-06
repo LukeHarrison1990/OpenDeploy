@@ -122,6 +122,37 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public async Task Copies_an_installer_from_where_it_is()
+    {
+        // Like \\dc1\netlogon\app\setup.msi: not in the package, read by the server when it deploys.
+        Directory.CreateDirectory(_dir.Combine("share", "app"));
+        var msi = _dir.Combine("share", "app", "setup.msi");
+        File.WriteAllText(msi, "installer");
+        var package = Package(new PackageStep { Name = "Install", Type = StepTypes.Install, File = msi });
+
+        var record = await Deploy(package, new DeploymentOptions { KeepRemoteFiles = true }, null, "PC1");
+
+        Assert.Equal(RunStatus.Success, record.Results[0].Status);
+        var jobDir = Directory.GetDirectories(Path.Combine(Host("PC1").AdminShare, "OpenDeploy")).Single();
+        Assert.Equal("installer", File.ReadAllText(Path.Combine(jobDir, "files", "1", "setup.msi")));
+        Assert.False(File.Exists(Path.Combine(jobDir, "files", "1", "readme.txt")));
+        Assert.Contains(Host("PC1").Processes.Calls, c => c.Contains(Path.Combine("files", "1", "setup.msi"), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Says_when_an_outside_installer_cant_be_read()
+    {
+        var msi = _dir.Combine("share", "gone", "setup.msi");
+        var package = Package(new PackageStep { Name = "Install", Type = StepTypes.Install, File = msi });
+
+        var record = await Deploy(package, "PC1");
+
+        Assert.Equal(RunStatus.Failed, record.Results[0].Status);
+        Assert.Contains(msi, record.Results[0].Message, StringComparison.Ordinal);
+        Assert.Contains("account", record.Results[0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Skipped_when_package_conditions_are_not_met()
     {
         var p = _repo.Create("Servers only");

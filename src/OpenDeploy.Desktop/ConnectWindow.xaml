@@ -1,0 +1,27 @@
+<Window x:Class="OpenDeploy.Desktop.ConnectWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Connect to the OpenDeploy Server" Width="500" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Style="{StaticResource AppWindow}">
+    <StackPanel Margin="20">
+        <DockPanel Margin="0,0,0,14">
+            <Image DockPanel.Dock="Left" Source="{StaticResource LogoMark}" Width="40" Height="40" Margin="0,0,14,0" VerticalAlignment="Top"/>
+            <TextBlock Text="{Binding IntroText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        </DockPanel>
+        <RadioButton Content="This computer" IsChecked="{Binding UseThisComputer}" Margin="0,0,0,8"
+                     Visibility="{Binding CanUseThisComputer, Converter={StaticResource Visible}}"/>
+        <RadioButton Content="A server on the network" IsChecked="{Binding UseAnotherComputer}"
+                     Visibility="{Binding CanUseThisComputer, Converter={StaticResource Visible}}"/>
+        <TextBlock Text="Server name or IP address" Style="{StaticResource FieldLabel}"/>
+        <TextBox x:Name="ServerBox" FontSize="14" Text="{Binding ServerName, UpdateSourceTrigger=PropertyChanged}"/>
+        <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                   Text="For example deploy01 or deploy01.school.local. Add :port if the server doesn't use 8455. You sign in as yourself (your Windows account)."/>
+        <Border Style="{StaticResource Banner}" Margin="0,12,0,0" Visibility="{Binding HasError, Converter={StaticResource Visible}}">
+            <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap"/>
+        </Border>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button Content="Cancel" IsCancel="True"/>
+            <Button Style="{StaticResource Primary}" Content="Connect" IsDefault="True" Command="{Binding ConnectCommand}" Margin="0"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

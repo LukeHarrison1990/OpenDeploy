@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  OpenDeploy: the console, the server (a Windows service), or both.
+
+  Silent installs, e.g. the server only:
+    msiexec /i OpenDeploy-0.1.0.msi /qn ADDLOCAL=Server SERVICEACCOUNT=CONTOSO\svc-opendeploy SERVICEPASSWORD=...
+  or the console only, connecting to a server elsewhere:
+    msiexec /i OpenDeploy-0.1.0.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util"
+     xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall">
+  <Package Name="OpenDeploy" Manufacturer="OpenDeploy" Version="$(var.Version)"
+           UpgradeCode="6A4C3E2B-5B1D-4F7E-9C2A-0D8E4B7F1A35" Scope="perMachine" Compressed="yes">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of OpenDeploy is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="OpenDeploy.ico" SourceFile="$(var.Assets)\opendeploy.ico" />
+    <Property Id="ARPPRODUCTICON" Value="OpenDeploy.ico" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/LukeHarrison1990/OpenDeploy" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/LukeHarrison1990/OpenDeploy" />
+    <!-- Remove, or install again to change: a repair would need the service account's password. -->
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <!-- What to install: Both, Server or Console (the setup type page). -->
+    <Property Id="INSTALLTYPE" Value="Both" Secure="yes">
+      <RegistrySearch Id="PreviousInstallType" Root="HKLM" Key="SOFTWARE\OpenDeploy" Name="InstallType" Type="raw" />
+    </Property>
+
+    <!-- The account the service runs as (remembered for upgrades; the password isn't). -->
+    <Property Id="SERVICEACCOUNT" Secure="yes">
+      <RegistrySearch Id="PreviousServiceAccount" Root="HKLM" Key="SOFTWARE\OpenDeploy" Name="ServiceAccount" Type="raw" />
+    </Property>
+    <Property Id="SERVICEPASSWORD" Hidden="yes" Secure="yes" />
+    <Property Id="SERVICEACCOUNT_FULL" Value="LocalSystem" Secure="yes" />
+    <Property Id="ACCOUNTERROR" Secure="yes" />
+
+    <!-- Consoles on other computers: on, on port 8455, unless turned off. -->
+    <Property Id="NETWORK" Value="1" Secure="yes" />
+    <Property Id="NETWORKPORT" Value="8455" Secure="yes" />
+
+    <!-- Console only: the server's computer. -->
+    <Property Id="CONSOLESERVER" Secure="yes">
+      <RegistrySearch Id="PreviousConsoleServer" Root="HKLM" Key="SOFTWARE\OpenDeploy" Name="ConsoleServer" Type="raw" />
+    </Property>
+
+    <!-- A service installed by hand with "opendeploy-server install", before there was an installer. -->
+    <Property Id="EXISTINGSERVICE">
+      <RegistrySearch Id="ExistingService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\OpenDeploy" Name="ImagePath" Type="raw" />
+    </Property>
+
+    <!-- Whoever runs the installer can always use the console. -->
+    <SetProperty Id="INSTALLINGUSER" Value="[%USERDOMAIN]\[LogonUser]" Before="CostInitialize" Sequence="both" Condition="NOT INSTALLINGUSER" />
+
+    <!-- A silent install that names an account gets its full DOMAIN\name form from the same check the dialogs use. -->
+    <CustomAction Id="CheckServiceAccount" BinaryRef="SetupActions" DllEntry="CheckServiceAccount" Execute="immediate" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="CheckServiceAccount" After="CostFinalize" Condition="UILevel &lt; 5 AND SERVICEACCOUNT AND NOT Installed" />
+    </InstallExecuteSequence>
+    <CustomAction Id="StopIfAccountWrong" Error="[ACCOUNTERROR]" />
+    <InstallExecuteSequence>
+      <Custom Action="StopIfAccountWrong" After="CheckServiceAccount" Condition='ACCOUNTERROR &lt;&gt; "" AND NOT Installed' />
+    </InstallExecuteSequence>
+
+    <Binary Id="SetupActions" SourceFile="$(var.OpenDeploy.Setup.Actions.TargetDir)OpenDeploy.Setup.Actions.CA.dll" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="OpenDeploy">
+        <Directory Id="RunnersFolder" Name="runners">
+          <Directory Id="RunnersX64" Name="win-x64" />
+          <Directory Id="RunnersX86" Name="win-x86" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Common" Title="Common files" Level="1" Display="hidden" AllowAbsent="no">
+      <Component Id="Licence" Directory="INSTALLFOLDER">
+        <File Id="Licence" Source="$(sys.SOURCEFILEDIR)..\LICENSE" Name="LICENSE.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="Remember" Directory="INSTALLFOLDER">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\OpenDeploy" Name="InstallType" Value="[INSTALLTYPE]" Type="string" KeyPath="yes" />
+      </Component>
+    </Feature>
+
+    <Feature Id="Console" Title="OpenDeploy Console" Description="The desktop app for packages and deployments." Level="1">
+      <Component Id="ConsoleExe" Directory="INSTALLFOLDER">
+        <File Id="ConsoleExe" Source="$(var.Files)\OpenDeployConsole.exe" KeyPath="yes">
+          <Shortcut Id="ConsoleShortcut" Directory="ProgramMenuFolder" Name="OpenDeploy Console" WorkingDirectory="INSTALLFOLDER"
+                    Icon="OpenDeploy.ico" Description="Deploy software to computers on your network" Advertise="yes" />
+        </File>
+      </Component>
+      <Component Id="ConsoleServer" Directory="INSTALLFOLDER" Condition="CONSOLESERVER">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\OpenDeploy" Name="ConsoleServer" Value="[CONSOLESERVER]" Type="string" KeyPath="yes" />
+      </Component>
+    </Feature>
+
+    <Feature Id="Server" Title="OpenDeploy Server" Description="The service that deploys packages, and the command-line tool." Level="1">
+      <Component Id="ServerExe" Directory="INSTALLFOLDER">
+        <File Id="ServerExe" Source="$(var.Files)\opendeploy-server.exe" KeyPath="yes" />
+        <ServiceInstall Id="Service" Name="OpenDeploy" DisplayName="OpenDeploy Server"
+                        Description="Deploys software packages to computers on the network. Serves the OpenDeploy Console."
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Vital="yes"
+                        Account="[SERVICEACCOUNT_FULL]" Password="[SERVICEPASSWORD]">
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="none" RestartServiceDelayInSeconds="60" />
+        </ServiceInstall>
+        <ServiceControl Id="Service" Name="OpenDeploy" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+      <Component Id="ServerAccount" Directory="INSTALLFOLDER">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\OpenDeploy" Name="ServiceAccount" Value="[SERVICEACCOUNT]" Type="string" KeyPath="yes" />
+      </Component>
+      <Component Id="Cli" Directory="INSTALLFOLDER">
+        <File Id="Cli" Source="$(var.Files)\opendeploy.exe" KeyPath="yes" />
+        <Environment Id="Path" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set" System="yes" />
+      </Component>
+      <Component Id="RunnerX64" Directory="RunnersX64">
+        <File Id="RunnerX64" Source="$(var.Files)\runners\win-x64\ODRunner.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="RunnerX86" Directory="RunnersX86">
+        <File Id="RunnerX86" Source="$(var.Files)\runners\win-x86\ODRunner.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="Firewall" Directory="INSTALLFOLDER" Condition='NETWORK = "1"'>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\OpenDeploy" Name="NetworkPort" Value="[NETWORKPORT]" Type="string" KeyPath="yes" />
+        <fw:FirewallException Id="Firewall" Name="OpenDeploy Server"
+                              Port="[NETWORKPORT]" Protocol="tcp" Scope="any" />
+      </Component>
+    </Feature>
+
+    <!-- Remove a hand-installed service first, so the installer's one can take its place. -->
+    <SetProperty Id="RemoveOldService" Value='"[System64Folder]WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Stop-Service OpenDeploy -Force -ErrorAction SilentlyContinue; sc.exe delete OpenDeploy | Out-Null; Start-Sleep -Seconds 2"'
+                 Before="RemoveOldService" Sequence="execute" />
+    <CustomAction Id="RemoveOldService" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Return="ignore" Impersonate="no" />
+
+    <!-- Settings the service reads at start: who may use it, the network port and its certificate, the log-on right. -->
+    <SetProperty Action="SetNetworkOn" Id="NETWORKARGS" Value="--network [NETWORKPORT]" After="CostFinalize" Sequence="execute" Condition='NETWORK = "1"' />
+    <SetProperty Action="SetNetworkOff" Id="NETWORKARGS" Value="--no-network" After="CostFinalize" Sequence="execute" Condition='NETWORK &lt;&gt; "1"' />
+    <SetProperty Id="ConfigureServer" Value='"[#ServerExe]" configure [NETWORKARGS] --allow "[INSTALLINGUSER]" --service-account "[SERVICEACCOUNT_FULL]"'
+                 Before="ConfigureServer" Sequence="execute" />
+    <CustomAction Id="ConfigureServer" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Return="check" Impersonate="no" />
+
+    <InstallExecuteSequence>
+      <Custom Action="RemoveOldService" Before="InstallServices" Condition="EXISTINGSERVICE AND (&amp;Server = 3) AND NOT WIX_UPGRADE_DETECTED" />
+      <Custom Action="ConfigureServer" After="InstallServices" Condition="(&amp;Server = 3)" />
+    </InstallExecuteSequence>
+
+    <UIRef Id="OpenDeployUI" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+    <WixVariable Id="WixUIBannerBmp" Value="Banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="Dialog.bmp" />
+  </Package>
+</Wix>

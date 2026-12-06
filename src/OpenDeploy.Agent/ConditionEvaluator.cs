@@ -58,6 +58,14 @@ public sealed class ConditionEvaluator(ITargetSystem system, IProcessRunner proc
         if (c.MaxVersion is { } max && VersionText.Compare(os.Version, max) > 0) problems.Add($"above {max}");
         if (c.ProductType.Count > 0 && !c.ProductType.Contains(os.ProductType, StringComparer.OrdinalIgnoreCase)) problems.Add($"{os.ProductType} isn't {string.Join(" or ", c.ProductType)}");
         if (c.NameLike is { } like && !WildcardText.IsMatch(os.Caption, like)) problems.Add($"name doesn't match '{like}'");
+        if (c.Release.Count > 0)
+        {
+            var wanted = c.Release.Select(WindowsReleases.Find).Where(r => r is not null).Select(r => r!).ToList();
+            if (!wanted.Any(r => WindowsReleases.Matches(r, os.Version, os.ProductType)))
+            {
+                problems.Add($"isn't {string.Join(" or ", wanted.Select(r => r.Label))}");
+            }
+        }
         var detail = $"{os.Caption} {os.Version}" + (problems.Count > 0 ? ": " + string.Join("; ", problems) : string.Empty);
         return new(problems.Count == 0, detail);
     }

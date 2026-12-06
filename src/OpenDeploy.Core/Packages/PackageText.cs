@@ -58,6 +58,11 @@ public static class PackageText
     private static IEnumerable<string> OsParts(Condition c)
     {
         var any = false;
+        if (c.Release.Count > 0)
+        {
+            any = true;
+            yield return string.Join(" or ", c.Release.Select(r => OpenDeploy.Protocol.WindowsReleases.Find(r)?.Label ?? r));
+        }
         if (c.ProductType.Count > 0)
         {
             any = true;

@@ -36,10 +36,20 @@ public sealed class PackageValidator(PackageRepository repository)
                     {
                         issues.Add($"{where}: an Install step needs a File.");
                     }
+                    else if (PackageFilePaths.IsExternal(s.File))
+                    {
+                        if (!File.Exists(s.File))
+                        {
+                            issues.Add($"{where}: can't find {s.File}. Check it exists and that the OpenDeploy Server's account can read it.");
+                        }
+                    }
                     else if (!File.Exists(Path.Combine(package.FilesPath, s.File)))
                     {
                         issues.Add($"{where}: the file '{s.File}' isn't in the package's files folder.");
                     }
+                    break;
+                case StepTypes.FileCopy when PackageFilePaths.IsExternal(s.Source) && !File.Exists(s.Source) && !Directory.Exists(s.Source):
+                    issues.Add($"{where}: can't find {s.Source}. Check it exists and that the OpenDeploy Server's account can read it.");
                     break;
                 case StepTypes.Command when string.IsNullOrWhiteSpace(s.Command):
                     issues.Add($"{where}: a Command step needs a Command.");
@@ -110,6 +120,10 @@ public sealed class PackageValidator(PackageRepository repository)
             if (missing is not null)
             {
                 issues.Add($"{where}: the {c.Type} condition needs '{missing}'.");
+            }
+            foreach (var r in c.Release.Where(r => OpenDeploy.Protocol.WindowsReleases.Find(r) is null))
+            {
+                issues.Add($"{where}: unknown Windows release '{r}'. Valid releases: {string.Join(", ", OpenDeploy.Protocol.WindowsReleases.All.Select(x => x.Name))}.");
             }
             if (c.Type is ConditionTypes.Application or ConditionTypes.File &&
                 VersionStates.Contains(c.State, StringComparer.OrdinalIgnoreCase) &&

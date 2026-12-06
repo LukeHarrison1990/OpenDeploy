@@ -75,6 +75,9 @@ public sealed class Condition
     public List<string> ProductType { get; set; } = [];
     public string? NameLike { get; set; }
 
+    /// <summary>OS: Windows releases (see <see cref="OpenDeploy.Protocol.WindowsReleases"/>), any of which will do.</summary>
+    public List<string> Release { get; set; } = [];
+
     /// <summary>LoggedOnUser, File, Registry, Application: what must be true.</summary>
     public string? State { get; set; }
 
@@ -118,8 +121,16 @@ public sealed class PackageStep
     public List<Condition> Conditions { get; set; } = [];
 
     // Install
+    /// <summary>
+    /// The installer: a file in the package's files folder (e.g. setup.msi), or a full path the
+    /// server can read, such as \\server\share\setup.msi, which stays where it is and is copied
+    /// to each computer when it deploys.
+    /// </summary>
     public string? File { get; set; }
     public string? Parameters { get; set; }
+
+    /// <summary>Install from a full path: also copy everything in the installer's folder (for installers that need the files beside them).</summary>
+    public bool IncludeFolder { get; set; }
 
     // Command / PowerShell
     public string? Command { get; set; }

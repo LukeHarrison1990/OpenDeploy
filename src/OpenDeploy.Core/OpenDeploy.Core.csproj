@@ -13,4 +13,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="OpenDeploy.Core.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenDeploy.Protocol\OpenDeploy.Protocol.csproj" />
+  </ItemGroup>
 </Project>

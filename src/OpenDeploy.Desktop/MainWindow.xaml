@@ -13,17 +13,19 @@
         <Border DockPanel.Dock="Left" Width="220" Background="{StaticResource Sidebar}">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Margin="20,18,16,22" Orientation="Horizontal">
-                    <Border Width="34" Height="34" CornerRadius="8" Background="{StaticResource Accent}">
-                        <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="White"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                    <Image Source="{StaticResource LogoMark}" Width="34" Height="34" Stretch="Uniform"/>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="OpenDeploy" Foreground="White" FontSize="16" FontWeight="SemiBold"/>
-                        <TextBlock Text="Console" Foreground="#8FA0B2" FontSize="12"/>
+                        <TextBlock Text="Console" Foreground="{StaticResource SidebarMuted}" FontSize="12"/>
                     </StackPanel>
                 </StackPanel>
-                <TextBlock DockPanel.Dock="Bottom" Margin="20,0,16,16" Text="{Binding Session.ServerText}"
-                           Foreground="#8FA0B2" FontSize="11" TextWrapping="Wrap" LineHeight="17"/>
+                <StackPanel DockPanel.Dock="Bottom" Margin="20,0,16,16">
+                    <TextBlock Text="{Binding Session.ServerLabel}" Foreground="White" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Session.ServerText}" Foreground="{StaticResource SidebarMuted}" FontSize="11" TextWrapping="Wrap" LineHeight="17"/>
+                    <TextBlock Margin="0,6,0,0" FontSize="11">
+                        <Hyperlink Command="{Binding ChangeServerCommand}" Foreground="#A5B4FC">Change server...</Hyperlink>
+                    </TextBlock>
+                </StackPanel>
                 <StackPanel>
                     <RadioButton Style="{StaticResource Nav}" Tag="&#xE7B8;" Content="Packages" IsChecked="{Binding ShowPackages}"/>
                     <RadioButton Style="{StaticResource Nav}" Tag="&#xE8F1;" Content="Package Library" IsChecked="{Binding ShowLibrary}"/>
@@ -41,6 +43,22 @@
             <StackPanel Orientation="Horizontal" Margin="10,6">
                 <Button Style="{StaticResource Tool}" Tag="&#xE724;" Content="Deploy" Command="{Binding DeployCommand}"
                         ToolTip="Deploy a package (Ctrl+D)"/>
+                <Rectangle Width="1" Fill="{StaticResource Line}" Margin="6,6"/>
+                <Button Style="{StaticResource Tool}" Tag="&#xE710;" Content="New package" Command="{Binding Packages.NewPackageCommand}"
+                        ToolTip="Start an empty package"/>
+                <Button Style="{StaticResource Tool}" Tag="&#xE896;" Content="From installer" Command="{Binding Packages.NewFromInstallerCommand}"
+                        ToolTip="Pick an .msi or .exe and start a package from it"/>
+                <Button Style="{StaticResource Tool}" Tag="&#xE70F;" Content="Edit" Command="{Binding Packages.EditCommand}"
+                        ToolTip="Open the selected package or group"/>
+                <Button Style="{StaticResource Tool}" Tag="&#xE8C8;" Content="Duplicate" Command="{Binding Packages.DuplicateCommand}"/>
+                <Rectangle Width="1" Fill="{StaticResource Line}" Margin="6,6"/>
+                <Button Style="{StaticResource Tool}" Tag="&#xE8B5;" Content="Import" Command="{Binding Packages.ImportCommand}"
+                        ToolTip="Import an OpenDeploy export (.odpack) or PDQ Deploy export (.xml)"/>
+                <Button Style="{StaticResource Tool}" Tag="&#xEDE1;" Content="Export" Command="{Binding Packages.ExportCommand}"
+                        ToolTip="Save packages and groups to a file, to import on another server or keep"/>
+                <Button Style="{StaticResource Tool}" Tag="&#xE895;" Content="From PDQ" Command="{Binding Packages.ImportPdqCommand}"
+                        ToolTip="Import packages from PDQ Deploy (folders become package groups)"/>
+                <Button Style="{StaticResource Tool}" Tag="&#xE74D;" Content="Delete" Command="{Binding Packages.DeleteCommand}"/>
                 <Rectangle Width="1" Fill="{StaticResource Line}" Margin="6,6"/>
                 <Button Style="{StaticResource Tool}" Tag="&#xE72C;" Content="Refresh" Command="{Binding RefreshCommand}"
                         ToolTip="Reload everything (F5)"/>
@@ -65,6 +83,7 @@
         <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" Margin="16,12,16,0"
                 Visibility="{Binding Session.IsConnected, Converter={StaticResource Visible}, ConverterParameter=Invert}">
             <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Change server..." Command="{Binding ChangeServerCommand}" Margin="8,0,0,0" VerticalAlignment="Center"/>
                 <Button DockPanel.Dock="Right" Content="Try again" Command="{Binding RefreshCommand}" Margin="12,0,0,0" VerticalAlignment="Center"/>
                 <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource Icon}" Foreground="#B7791F" Margin="0,0,10,0"/>
                 <StackPanel>
@@ -143,7 +162,7 @@
                     </StackPanel>
                     <StackPanel>
                         <TextBlock Text="Packages" Style="{StaticResource H1}"/>
-                        <TextBlock Text="Double-click a package or group to deploy it. Groups deploy several packages together, in order." Style="{StaticResource MutedText}"/>
+                        <TextBlock Text="Double-click a package or group to open it. Groups deploy several packages together, in order." Style="{StaticResource MutedText}"/>
                     </StackPanel>
                 </DockPanel>
                 <DataGrid Grid.Row="1" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
@@ -156,6 +175,12 @@
                         <ContextMenu>
                             <MenuItem Header="Deploy..." FontWeight="SemiBold"
                                       Command="{Binding PlacementTarget.DataContext.DeployCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            <MenuItem Header="Edit..."
+                                      Command="{Binding PlacementTarget.DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            <MenuItem Header="Duplicate"
+                                      Command="{Binding PlacementTarget.DataContext.DuplicateCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            <MenuItem Header="Delete"
+                                      Command="{Binding PlacementTarget.DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                             <Separator/>
                             <MenuItem Header="New group..."
                                       Command="{Binding PlacementTarget.DataContext.NewGroupCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>

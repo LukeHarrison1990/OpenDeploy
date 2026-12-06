@@ -1,3 +1,4 @@
+using OpenDeploy.Core.Packages;
 using OpenDeploy.Protocol;
 
 namespace OpenDeploy.Engine;
@@ -9,7 +10,7 @@ namespace OpenDeploy.Engine;
 internal sealed class TargetDeployer(
     IRemoteHost host,
     Job job,
-    IReadOnlyList<string> fileSources,
+    IReadOnlyList<FileSource> fileSources,
     RunnerFiles runners,
     DeploymentOptions options,
     int timeoutMinutes,
@@ -108,9 +109,27 @@ internal sealed class TargetDeployer(
         {
             var target = Path.Combine(JobDirectory, "files", i.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Directory.CreateDirectory(target);
-            if (Directory.Exists(fileSources[i]))
+            var source = fileSources[i];
+            try
             {
-                CopyDirectory(fileSources[i], target);
+                if (source.SingleFile)
+                {
+                    // A file that stays where it is (e.g. on \\server\share): the server reads it now.
+                    File.Copy(source.Path, Path.Combine(target, Path.GetFileName(source.Path)), overwrite: true);
+                }
+                else if (Directory.Exists(source.Path))
+                {
+                    CopyDirectory(source.Path, target);
+                }
+                else if (PackageFilePaths.IsExternal(source.Path))
+                {
+                    throw new DirectoryNotFoundException($"The folder {source.Path} doesn't exist.");
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && PackageFilePaths.IsExternal(source.Path))
+            {
+                throw new RemoteHostException(
+                    $"Couldn't read {source.Path} to copy it to the computer: {ex.Message} The OpenDeploy Server reads it as its own account, so that account needs access.", ex);
             }
         }
     }

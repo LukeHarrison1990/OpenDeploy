@@ -14,6 +14,20 @@ public interface IOpenDeployServer
 
     Task<List<string>> ValidatePackageAsync(string name, CancellationToken ct = default);
 
+    /// <summary>A package's package.yaml and files, for the editor.</summary>
+    Task<PackageSource> GetPackageSourceAsync(string name, CancellationToken ct = default);
+
+    /// <summary>Saves a new, changed or renamed package.</summary>
+    Task<PackageSaved> SavePackageAsync(PackageSaveRequest request, CancellationToken ct = default);
+
+    Task<PackageSaved> CopyPackageAsync(string name, string newName, CancellationToken ct = default);
+
+    Task DeletePackageAsync(string name, CancellationToken ct = default);
+
+    Task<PackageFileView> UploadPackageFileAsync(string name, string path, Stream content, CancellationToken ct = default);
+
+    Task DeletePackageFileAsync(string name, string path, CancellationToken ct = default);
+
     Task<List<GroupView>> GetGroupsAsync(CancellationToken ct = default);
 
     Task<GroupView> SaveGroupAsync(GroupSave group, CancellationToken ct = default);
@@ -40,6 +54,19 @@ public interface IOpenDeployServer
     Task<List<PopularView>> GetPopularAsync(CancellationToken ct = default);
 
     Task<List<ImportResult>> ImportAsync(ImportRequest request, CancellationToken ct = default);
+
+    /// <summary>Reads PDQ Deploy exports and says what importing them would do.</summary>
+    Task<ImportPreview> PreviewPdqImportAsync(PdqImportRequest request, CancellationToken ct = default);
+
+    Task<ImportSummary> ImportPdqAsync(PdqImportRequest request, CancellationToken ct = default);
+
+    /// <summary>Writes an OpenDeploy export (.odpack) to <paramref name="destination"/>. Returns notes about anything left out.</summary>
+    Task<List<string>> ExportAsync(ExportRequest request, Stream destination, CancellationToken ct = default);
+
+    /// <summary>Sends an OpenDeploy export to the server and says what importing it would do.</summary>
+    Task<ArchiveUploaded> UploadImportAsync(Stream archive, CancellationToken ct = default);
+
+    Task<ImportSummary> ImportArchiveAsync(ArchiveImportRequest request, CancellationToken ct = default);
 
     Task<List<UpdateView>> CheckUpdatesAsync(CancellationToken ct = default);
 

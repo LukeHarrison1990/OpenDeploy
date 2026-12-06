@@ -7,7 +7,20 @@ namespace OpenDeploy.Core.Packages;
 /// <param name="FilesIndex">Which entry of <see cref="ExpandedPackage.FileSources"/> holds this step's files.</param>
 /// <param name="Conditions">The step's own conditions plus any inherited from Nested steps and nested packages.</param>
 /// <param name="Unit">For a deployment of several packages, which one the step belongs to (from 0).</param>
-public sealed record ExpandedStep(int Index, PackageStep Step, string PackageName, int FilesIndex, IReadOnlyList<Condition> Conditions, int Unit = 0);
+/// <param name="File">For a step whose installer stays where it is: its name in the step's files folder.</param>
+/// <param name="Source">For a file-copy step whose source stays where it is: what to copy from the step's files folder.</param>
+public sealed record ExpandedStep(int Index, PackageStep Step, string PackageName, int FilesIndex, IReadOnlyList<Condition> Conditions, int Unit = 0,
+    string? File = null, string? Source = null)
+{
+    /// <summary>The installer as the runner sees it.</summary>
+    public string? JobFile => File ?? Step.File;
+
+    public string? JobSource => Source ?? Step.Source;
+}
+
+/// <summary>Something copied to each computer as one of its files folders: a package's files, or a single file (or folder) that stays where it is.</summary>
+/// <param name="SingleFile">Path is one file, copied on its own; otherwise it's a folder and everything in it is copied.</param>
+public sealed record FileSource(string Path, bool SingleFile = false);
 
 /// <param name="Package">The package, or for several packages a stand-in named after them (or their group).</param>
 /// <param name="PackageNames">The packages deployed, in order: one name for a single package.</param>
@@ -15,7 +28,7 @@ public sealed record ExpandedStep(int Index, PackageStep Step, string PackageNam
 public sealed record ExpandedPackage(
     StoredPackage Package,
     IReadOnlyList<ExpandedStep> Steps,
-    IReadOnlyList<string> FileSources,
+    IReadOnlyList<FileSource> FileSources,
     IReadOnlyList<string> PackageNames,
     bool ContinueAfterFailure = false);
 
@@ -29,7 +42,7 @@ public sealed class PackageExpander(PackageRepository repository)
     public ExpandedPackage Expand(StoredPackage package)
     {
         var steps = new List<ExpandedStep>();
-        var sources = new List<string>();
+        var sources = new List<FileSource>();
         Expand(package, [package.Name], [], steps, sources, 0);
         return new ExpandedPackage(package, steps, sources, [package.Name]);
     }
@@ -51,7 +64,7 @@ public sealed class PackageExpander(PackageRepository repository)
             throw new ArgumentException("Choose at least one package.", nameof(packages));
         }
         var steps = new List<ExpandedStep>();
-        var sources = new List<string>();
+        var sources = new List<FileSource>();
         for (var unit = 0; unit < packages.Count; unit++)
         {
             var p = packages[unit];
@@ -80,10 +93,10 @@ public sealed class PackageExpander(PackageRepository repository)
     }
 
     private void Expand(StoredPackage package, List<string> chain, IReadOnlyList<Condition> inherited,
-        List<ExpandedStep> steps, List<string> sources, int unit)
+        List<ExpandedStep> steps, List<FileSource> sources, int unit)
     {
         var filesIndex = sources.Count;
-        sources.Add(package.FilesPath);
+        sources.Add(new FileSource(package.FilesPath));
         foreach (var step in package.Definition.Steps.Where(s => s.Enabled))
         {
             if (step.Type == StepTypes.Nested)
@@ -97,7 +110,39 @@ public sealed class PackageExpander(PackageRepository repository)
                 Expand(child, [.. chain, child.Name], childConditions, steps, sources, unit);
                 continue;
             }
-            steps.Add(new ExpandedStep(steps.Count, step, package.Name, filesIndex, inherited.Concat(step.Conditions).ToList(), unit));
+            var conditions = inherited.Concat(step.Conditions).ToList();
+            if (step.Type == StepTypes.Install && PackageFilePaths.IsExternal(step.File))
+            {
+                // The installer stays where it is: copy just it (or its folder) to the computer.
+                var source = step.IncludeFolder
+                    ? new FileSource(System.IO.Path.GetDirectoryName(step.File!)!)
+                    : new FileSource(step.File!, SingleFile: true);
+                steps.Add(new ExpandedStep(steps.Count, step, package.Name, SourceIndex(sources, source), conditions, unit,
+                    File: System.IO.Path.GetFileName(step.File)));
+                continue;
+            }
+            if (step.Type == StepTypes.FileCopy && PackageFilePaths.IsExternal(step.Source))
+            {
+                // A folder's contents, or one file, from where it is.
+                var folder = Directory.Exists(step.Source);
+                var source = folder ? new FileSource(step.Source!) : new FileSource(step.Source!, SingleFile: true);
+                steps.Add(new ExpandedStep(steps.Count, step, package.Name, SourceIndex(sources, source), conditions, unit,
+                    Source: folder ? "*" : System.IO.Path.GetFileName(step.Source)));
+                continue;
+            }
+            steps.Add(new ExpandedStep(steps.Count, step, package.Name, filesIndex, conditions, unit));
         }
+    }
+
+    /// <summary>The same outside file used twice is copied once.</summary>
+    private static int SourceIndex(List<FileSource> sources, FileSource source)
+    {
+        var i = sources.FindIndex(s => s.SingleFile == source.SingleFile && s.Path.Equals(source.Path, StringComparison.OrdinalIgnoreCase));
+        if (i >= 0)
+        {
+            return i;
+        }
+        sources.Add(source);
+        return sources.Count - 1;
     }
 }

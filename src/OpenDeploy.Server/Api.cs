@@ -22,6 +22,57 @@ internal static class Api
 
         api.MapGet("/packages/{name}", (string name, PackageRepository repo) => Detail(repo, repo.Get(name)));
 
+        api.MapGet("/packages/{name}/source", (string name, PackageRepository repo) =>
+        {
+            var p = repo.Get(name);
+            return new PackageSource(p.Name, File.ReadAllText(p.File), [.. p.Files().Select(f => new PackageFileView(f.Path, f.Size))],
+                new PackageValidator(repo).Validate(p));
+        });
+
+        api.MapPost("/packages/save", (PackageSaveRequest request, PackageRepository repo, GroupRepository groups) =>
+        {
+            var saved = repo.SaveEdited(PackageYaml.Parse(request.Yaml), request.OldName);
+            if (request.OldName is { } old && !old.Equals(saved.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                // Groups follow a renamed package.
+                foreach (var g in groups.List().Where(g => g.Packages.Contains(old, StringComparer.OrdinalIgnoreCase)))
+                {
+                    g.Packages = [.. g.Packages.Select(p => p.Equals(old, StringComparison.OrdinalIgnoreCase) ? saved.Name : p)];
+                    groups.Save(g, g.Name);
+                }
+            }
+            return new PackageSaved(saved.Name, new PackageValidator(repo).Validate(saved));
+        });
+
+        api.MapPost("/packages/{name}/copy", (string name, PackageCopyRequest request, PackageRepository repo) =>
+        {
+            var copy = repo.Copy(name, request.NewName);
+            return new PackageSaved(copy.Name, new PackageValidator(repo).Validate(copy));
+        });
+
+        api.MapDelete("/packages/{name}", (string name, PackageRepository repo) =>
+        {
+            repo.Delete(name);
+            return Results.NoContent();
+        });
+
+        // Installers can be large: no size limit, and streamed straight to disk.
+        api.MapPut("/packages/{name}/files", async (string name, string path, HttpContext context, PackageRepository repo) =>
+        {
+            if (context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+            {
+                limit.MaxRequestBodySize = null;
+            }
+            var file = await repo.Get(name).AddFileAsync(path, context.Request.Body, context.RequestAborted).ConfigureAwait(false);
+            return new PackageFileView(file.Path, file.Size);
+        });
+
+        api.MapDelete("/packages/{name}/files", (string name, string path, PackageRepository repo) =>
+        {
+            repo.Get(name).DeleteFile(path);
+            return Results.NoContent();
+        });
+
         api.MapGet("/packages/{name}/problems", (string name, PackageRepository repo) =>
             new PackageValidator(repo).Validate(repo.Get(name)));
 
@@ -102,6 +153,21 @@ internal static class Api
 
         api.MapPost("/deployments/{id}/cancel", (string id, DeploymentManager deployments) =>
             deployments.Cancel(id) ? Results.NoContent() : throw new KeyNotFoundException($"No running deployment with ID '{id}'."));
+
+        api.MapPost("/import/pdq/preview", (PdqImportRequest request, PackageRepository repo, GroupRepository groups) =>
+            PdqImportApi.Preview(request, repo, groups));
+
+        api.MapPost("/import/pdq", (PdqImportRequest request, PackageRepository repo, GroupRepository groups) =>
+            PdqImportApi.Import(request, repo, groups));
+
+        api.MapPost("/export", (ExportRequest request, HttpContext context, PackageRepository repo, GroupRepository groups) =>
+            ArchiveApi.Export(request, context, repo, groups));
+
+        api.MapPut("/import/archive", (HttpContext context, ServerSettings settings, PackageRepository repo, GroupRepository groups) =>
+            ArchiveApi.Upload(context, settings, repo, groups));
+
+        api.MapPost("/import/archive", (ArchiveImportRequest request, ServerSettings settings, PackageRepository repo, GroupRepository groups) =>
+            ArchiveApi.Import(request, settings, repo, groups));
 
         api.MapGet("/library/popular", () => PopularPackages.All.Select(p => new PopularView(p.Id, p.Name, p.Category)));
 

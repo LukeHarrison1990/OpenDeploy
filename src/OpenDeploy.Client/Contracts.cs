@@ -51,6 +51,19 @@ public sealed record DeploymentRequest(
     string? Group = null,
     bool ContinueAfterFailure = true);
 
+/// <summary>A package as the editor needs it: its package.yaml text and its files.</summary>
+public sealed record PackageSource(string Name, string Yaml, IReadOnlyList<PackageFileView> Files, IReadOnlyList<string> Problems);
+
+/// <param name="Path">Relative to the package's files folder.</param>
+public sealed record PackageFileView(string Path, long Size);
+
+/// <summary>Saves a package from the editor. OldName is the package's name before editing (null for a new one).</summary>
+public sealed record PackageSaveRequest(string Yaml, string? OldName);
+
+public sealed record PackageSaved(string Name, IReadOnlyList<string> Problems);
+
+public sealed record PackageCopyRequest(string NewName);
+
 /// <summary>A saved group of packages deployed together, in order.</summary>
 public sealed record GroupView(string Name, string? Description, IReadOnlyList<string> Packages, bool ContinueAfterFailure, IReadOnlyList<string> Problems);
 
@@ -110,3 +123,39 @@ public sealed record UpdateView(string Name, string WinGetId, string? Current, s
 public sealed record PopularView(string Id, string Name, string Category);
 
 public sealed record ErrorView(string Error);
+
+/// <summary>
+/// PDQ Deploy exports (the XML text of each file) to preview or import.
+/// IfExists: Skip, Replace or KeepBoth. Only: the packages to import (null for all).
+/// </summary>
+public sealed record PdqImportRequest(
+    IReadOnlyList<string> Exports,
+    string? Repository,
+    IReadOnlyList<string>? Only = null,
+    bool CopyFiles = false,
+    string IfExists = "Skip",
+    bool MakeGroups = true);
+
+/// <summary>What a PDQ import would bring in.</summary>
+public sealed record ImportPreview(IReadOnlyList<ImportPreviewPackage> Packages, IReadOnlyList<ImportPreviewGroup> Groups, IReadOnlyList<string> Ignored);
+
+/// <param name="Exists">There's already a package here with this name.</param>
+/// <param name="Adjusted">Changed so it works the same way here: nothing to do.</param>
+/// <param name="Check">Couldn't be carried over exactly: worth a look after importing.</param>
+/// <param name="MissingFiles">Installers the server can't reach (as its own account).</param>
+public sealed record ImportPreviewPackage(
+    string Name, string? Folder, IReadOnlyList<string> Steps, bool Exists,
+    IReadOnlyList<string> Adjusted, IReadOnlyList<string> Check, IReadOnlyList<string> MissingFiles);
+
+public sealed record ImportPreviewGroup(string Name, IReadOnlyList<string> Packages, bool Exists);
+
+/// <summary>What an import did.</summary>
+public sealed record ImportSummary(IReadOnlyList<string> Imported, IReadOnlyList<string> Skipped, IReadOnlyList<string> Groups, IReadOnlyList<string> Problems);
+
+/// <summary>Packages and groups to export. Groups bring their packages; IncludeFiles puts installers in the export.</summary>
+public sealed record ExportRequest(IReadOnlyList<string> Packages, IReadOnlyList<string> Groups, bool IncludeFiles = true);
+
+/// <summary>An export uploaded for importing: Id identifies it for <see cref="ArchiveImportRequest"/>.</summary>
+public sealed record ArchiveUploaded(string Id, ImportPreview Preview, bool IncludesFiles);
+
+public sealed record ArchiveImportRequest(string Id, IReadOnlyList<string>? Only = null, string IfExists = "Skip", bool MakeGroups = true, bool CopyFiles = false);

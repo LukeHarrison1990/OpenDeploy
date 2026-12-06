@@ -156,7 +156,7 @@ internal static partial class ServiceInstaller
         }
     }
 
-    private static void GrantLogonAsService(string account)
+    internal static void GrantLogonAsService(string account)
     {
         var sid = (SecurityIdentifier)new NTAccount(account).Translate(typeof(SecurityIdentifier));
         var sidBytes = new byte[sid.BinaryLength];

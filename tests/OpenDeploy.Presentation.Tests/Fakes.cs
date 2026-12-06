@@ -1,5 +1,6 @@
 using OpenDeploy.Client;
 using OpenDeploy.Presentation;
+using OpenDeploy.Core.Packages;
 
 namespace OpenDeploy.Presentation.Tests;
 
@@ -37,7 +38,10 @@ internal sealed class FakeServer : IOpenDeployServer
 
     public int StatusCalls { get; private set; }
 
-    private T Ok<T>(T value) => Down ? throw new ServerUnavailableException(new IOException("pipe")) : value;
+    /// <summary>Thrown by every call, e.g. an untrusted certificate.</summary>
+    public Exception? Fail { get; set; }
+
+    private T Ok<T>(T value) => Fail is not null ? throw Fail : Down ? throw new ServerUnavailableException(new IOException("pipe")) : value;
 
     private Task<T> Reply<T>(T value) => Task.FromResult(Ok(value));
 
@@ -58,6 +62,90 @@ internal sealed class FakeServer : IOpenDeployServer
             [new StepDetail(1, "Install " + p.Name, "Install", true, "setup.msi", []), new StepDetail(2, "Tidy", "Command", false, "del x", ["Nobody is logged on"])],
             ["setup.msi"],
             Problems.GetValueOrDefault(p.Name) ?? []));
+    }
+
+    // ---- Package editing: package.yaml text and files, by package name ----
+
+    public Dictionary<string, string> Yaml { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public Dictionary<string, Dictionary<string, byte[]>> PackageFiles { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public List<PackageSaveRequest> Saves { get; } = [];
+
+    public List<(string Package, string Path)> DeletedFiles { get; } = [];
+
+    /// <summary>What the server says is wrong with a package after saving.</summary>
+    public Func<string, List<string>> ProblemsAfterSave { get; set; } = _ => [];
+
+    public Task<PackageSource> GetPackageSourceAsync(string name, CancellationToken ct = default)
+    {
+        var p = Packages.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ServerException($"There's no package called '{name}'.", 404);
+        var yaml = Yaml.GetValueOrDefault(p.Name) ??
+            $"Name: {p.Name}\nVersion: '{p.Version}'\nSteps:\n  - Name: Install {p.Name}\n    Type: Install\n    File: setup.msi\n";
+        var files = PackageFiles.TryGetValue(p.Name, out var f) ? f : new Dictionary<string, byte[]> { ["setup.msi"] = new byte[2048] };
+        PackageFiles[p.Name] = files;
+        return Reply(new PackageSource(p.Name, yaml, [.. files.Select(x => new PackageFileView(x.Key, x.Value.Length))], ProblemsAfterSave(p.Name)));
+    }
+
+    public Task<PackageSaved> SavePackageAsync(PackageSaveRequest request, CancellationToken ct = default)
+    {
+        Ok(0);
+        Saves.Add(request);
+        var def = OpenDeploy.Core.Packages.PackageYaml.Parse(request.Yaml);
+        if (Packages.Any(p => p.Name.Equals(def.Name, StringComparison.OrdinalIgnoreCase) && !p.Name.Equals(request.OldName, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ServerException($"There's already a package called '{def.Name}'.", 400);
+        }
+        if (request.OldName is { } old)
+        {
+            Packages.RemoveAll(p => p.Name.Equals(old, StringComparison.OrdinalIgnoreCase));
+            if (PackageFiles.Remove(old, out var moved))
+            {
+                PackageFiles[def.Name] = moved;
+            }
+            Yaml.Remove(old);
+        }
+        Packages.Add(new PackageSummary(def.Name, def.Version, def.Steps.Count, def.Source, def.WinGetId, def.Description, "x"));
+        Yaml[def.Name] = request.Yaml;
+        PackageFiles.TryAdd(def.Name, []);
+        return Reply(new PackageSaved(def.Name, ProblemsAfterSave(def.Name)));
+    }
+
+    public async Task<PackageSaved> CopyPackageAsync(string name, string newName, CancellationToken ct = default)
+    {
+        var source = await GetPackageSourceAsync(name, ct);
+        var yaml = source.Yaml.Replace($"Name: {source.Name}", $"Name: {newName}", StringComparison.Ordinal);
+        var saved = await SavePackageAsync(new PackageSaveRequest(yaml, null), ct);
+        PackageFiles[newName] = new Dictionary<string, byte[]>(PackageFiles[name]);
+        return saved;
+    }
+
+    public Task DeletePackageAsync(string name, CancellationToken ct = default)
+    {
+        Ok(0);
+        if (Packages.RemoveAll(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) == 0)
+        {
+            throw new ServerException($"There's no package called '{name}'.", 404);
+        }
+        return Task.CompletedTask;
+    }
+
+    public async Task<PackageFileView> UploadPackageFileAsync(string name, string path, Stream content, CancellationToken ct = default)
+    {
+        Ok(0);
+        using var copy = new MemoryStream();
+        await content.CopyToAsync(copy, ct);
+        PackageFiles[name][path] = copy.ToArray();
+        return new PackageFileView(path, copy.Length);
+    }
+
+    public Task DeletePackageFileAsync(string name, string path, CancellationToken ct = default)
+    {
+        Ok(0);
+        DeletedFiles.Add((name, path));
+        PackageFiles[name].Remove(path);
+        return Task.CompletedTask;
     }
 
     public List<GroupView> GroupList { get; } = [];
@@ -175,6 +263,67 @@ internal sealed class FakeServer : IOpenDeployServer
         new("Google.Chrome", "Google Chrome", "Browsers"),
     ]);
 
+    public List<PdqImportRequest> PdqImports { get; } = [];
+
+    public List<ExportRequest> Exports { get; } = [];
+
+    public List<ArchiveImportRequest> ArchiveImports { get; } = [];
+
+    public async Task<List<string>> ExportAsync(ExportRequest request, Stream destination, CancellationToken ct = default)
+    {
+        Ok(0);
+        Exports.Add(request);
+        await destination.WriteAsync("PK fake"u8.ToArray(), ct);
+        return request.IncludeFiles ? [] : ["Hello: left out"];
+    }
+
+    public Task<ArchiveUploaded> UploadImportAsync(Stream archive, CancellationToken ct = default)
+    {
+        using var reader = new StreamReader(archive);
+        var names = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (names.Length == 0)
+        {
+            throw new ServerException("This isn't an OpenDeploy export.", 400);
+        }
+        return Reply(new ArchiveUploaded("0123456789abcdef0123456789abcdef",
+            new ImportPreview([.. names.Select(n => new ImportPreviewPackage(n, null, ["Install x.msi"], Packages.Any(p => p.Name == n), [], [], []))],
+                [new ImportPreviewGroup("Lab", [.. names], false)], []),
+            IncludesFiles: true));
+    }
+
+    public Task<ImportSummary> ImportArchiveAsync(ArchiveImportRequest request, CancellationToken ct = default)
+    {
+        ArchiveImports.Add(request);
+        foreach (var n in request.Only ?? [])
+        {
+            Packages.Add(new PackageSummary(n, null, 1, null, null, null, @"C:\p\" + n));
+        }
+        return Reply(new ImportSummary([.. request.Only ?? []], [], request.MakeGroups ? ["Lab"] : [], []));
+    }
+
+    public Task<ImportPreview> PreviewPdqImportAsync(PdqImportRequest request, CancellationToken ct = default)
+    {
+        var read = request.Exports.Select(x => OpenDeploy.Core.Import.PdqImporter.Read(x, request.Repository)).ToList();
+        var packages = read.SelectMany(r => r.Packages).ToList();
+        return Reply(new ImportPreview(
+            [.. packages.Select(p => new ImportPreviewPackage(p.Definition.Name, p.Folder, [.. p.Definition.Steps.Select(PackageText.Step)],
+                Packages.Any(x => x.Name.Equals(p.Definition.Name, StringComparison.OrdinalIgnoreCase)), p.Adjusted, p.Check,
+                p.Definition.Steps.Where(s => s.File?.Contains("missing", StringComparison.Ordinal) == true).Select(s => s.File!).ToList()))],
+            [.. read.SelectMany(r => r.Groups()).Select(g => new ImportPreviewGroup(g.Name, g.Packages, false))],
+            [.. read.SelectMany(r => r.Ignored)]));
+    }
+
+    public Task<ImportSummary> ImportPdqAsync(PdqImportRequest request, CancellationToken ct = default)
+    {
+        PdqImports.Add(request);
+        var names = request.Only ?? [];
+        foreach (var n in names)
+        {
+            Packages.Add(new PackageSummary(n, null, 1, null, null, null, @"C:\p\" + n));
+        }
+        return Reply(new ImportSummary([.. names], [], ["Lab"], []));
+    }
+
     public Task<List<ImportResult>> ImportAsync(ImportRequest request, CancellationToken ct = default)
     {
         Imports.Add(request);
@@ -235,6 +384,20 @@ internal sealed class FakeUi : IUserInterface
     }
 
     public string? PickFile(string title, string filter) => File;
+
+    public string? SaveTo { get; set; }
+
+    public string? SaveFile(string title, string filter, string suggestedName)
+    {
+        SuggestedNames.Add(suggestedName);
+        return SaveTo;
+    }
+
+    public List<string> SuggestedNames { get; } = [];
+
+    public List<string> FilesToPick { get; } = [];
+
+    public IReadOnlyList<string> PickFiles(string title, string filter) => [.. FilesToPick];
 
     public bool ShowDialog(DialogViewModel dialog)
     {

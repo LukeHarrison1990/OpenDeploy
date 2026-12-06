@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The installer's pages: Welcome, the MIT licence (must be accepted), what to install,
+  then the service account (server) or the server's name (console only), and Install.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <UI Id="OpenDeployUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <Property Id="WixUI_Mode" Value="Custom" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="WelcomeDlg" />
+      <DialogRef Id="LicenseAgreementDlg" />
+      <DialogRef Id="VerifyReadyDlg" />
+      <DialogRef Id="MaintenanceWelcomeDlg" />
+      <DialogRef Id="MaintenanceTypeDlg" />
+
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+
+      <!-- Welcome, then the licence -->
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg" Condition="NOT Installed" />
+      <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
+      <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="SetupTypeDlg" Condition='LicenseAccepted = "1"' />
+
+      <!-- What to install: switches the Console and Server features on or off -->
+      <Publish Dialog="SetupTypeDlg" Control="Back" Event="NewDialog" Value="LicenseAgreementDlg" />
+      <Publish Dialog="SetupTypeDlg" Control="Next" Event="AddLocal" Value="Console" Order="1" Condition='INSTALLTYPE &lt;&gt; "Server"' />
+      <Publish Dialog="SetupTypeDlg" Control="Next" Event="Remove" Value="Console" Order="2" Condition='INSTALLTYPE = "Server"' />
+      <Publish Dialog="SetupTypeDlg" Control="Next" Event="AddLocal" Value="Server" Order="3" Condition='INSTALLTYPE &lt;&gt; "Console"' />
+      <Publish Dialog="SetupTypeDlg" Control="Next" Event="Remove" Value="Server" Order="4" Condition='INSTALLTYPE = "Console"' />
+      <Publish Dialog="SetupTypeDlg" Control="Next" Event="NewDialog" Value="ServiceAccountDlg" Order="5" Condition='INSTALLTYPE &lt;&gt; "Console"' />
+      <Publish Dialog="SetupTypeDlg" Control="Next" Event="NewDialog" Value="ConsoleServerDlg" Order="6" Condition='INSTALLTYPE = "Console"' />
+
+      <!-- The server: its account (checked before moving on) -->
+      <Publish Dialog="ServiceAccountDlg" Control="Back" Event="NewDialog" Value="SetupTypeDlg" />
+      <Publish Dialog="ServiceAccountDlg" Control="Next" Event="DoAction" Value="CheckServiceAccount" Order="1" />
+      <Publish Dialog="ServiceAccountDlg" Control="Next" Event="SpawnDialog" Value="AccountErrorDlg" Order="2" Condition='ACCOUNTERROR &lt;&gt; ""' />
+      <Publish Dialog="ServiceAccountDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="3" Condition='ACCOUNTERROR = ""' />
+
+      <!-- The console on its own: which server -->
+      <Publish Dialog="ConsoleServerDlg" Control="Back" Event="NewDialog" Value="SetupTypeDlg" />
+      <Publish Dialog="ConsoleServerDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ServiceAccountDlg" Order="1" Condition='NOT Installed AND INSTALLTYPE &lt;&gt; "Console"' />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ConsoleServerDlg" Order="2" Condition='NOT Installed AND INSTALLTYPE = "Console"' />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="3" Condition="Installed" />
+
+      <!-- Already installed: remove (repairs need the service password, so install again instead) -->
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+    </UI>
+    <UIRef Id="WixUI_Common" />
+  </Fragment>
+
+  <Fragment>
+    <UI>
+      <Dialog Id="SetupTypeDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}What do you want to install?" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="You can install the other part later by running this installer again." />
+        <Control Id="Types" Type="RadioButtonGroup" X="25" Y="58" Width="320" Height="160" Property="INSTALLTYPE">
+          <RadioButtonGroup Property="INSTALLTYPE">
+            <RadioButton Value="Both" X="0" Y="0" Width="320" Height="16" Text="{\WixUI_Font_Title}Console and Server" />
+            <RadioButton Value="Server" X="0" Y="52" Width="320" Height="16" Text="{\WixUI_Font_Title}Server only" />
+            <RadioButton Value="Console" X="0" Y="104" Width="320" Height="16" Text="{\WixUI_Font_Title}Console only" />
+          </RadioButtonGroup>
+        </Control>
+        <Control Id="BothText" Type="Text" X="42" Y="76" Width="300" Height="28" NoPrefix="yes"
+                 Text="Everything on this computer: the service that deploys packages, and the console you use to manage it. Best for a single deployment server." />
+        <Control Id="ServerText" Type="Text" X="42" Y="128" Width="300" Height="28" NoPrefix="yes"
+                 Text="Just the service, for a server you'll manage from consoles on other computers. Includes the opendeploy command-line tool." />
+        <Control Id="ConsoleText" Type="Text" X="42" Y="180" Width="300" Height="28" NoPrefix="yes"
+                 Text="Just the console, for an IT technician's computer. It connects to an OpenDeploy Server on your network." />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="ServiceAccountDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}The server's account" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="The OpenDeploy Server deploys software as this account." />
+        <Control Id="Intro" Type="Text" X="25" Y="54" Width="320" Height="40" NoPrefix="yes"
+                 Text="Use a domain account that's a local administrator on the computers you deploy to, for example CONTOSO\svc-opendeploy. It also needs to read any network shares your installers are on. Leave it blank to use LocalSystem (this computer's own account)." />
+        <Control Id="AccountLabel" Type="Text" X="25" Y="100" Width="100" Height="12" NoPrefix="yes" Text="Account (DOMAIN\name):" />
+        <Control Id="Account" Type="Edit" X="130" Y="98" Width="215" Height="16" Property="SERVICEACCOUNT" />
+        <Control Id="PasswordLabel" Type="Text" X="25" Y="122" Width="100" Height="12" NoPrefix="yes" Text="Password:" />
+        <Control Id="Password" Type="Edit" X="130" Y="120" Width="215" Height="16" Property="SERVICEPASSWORD" Password="yes" />
+        <Control Id="Network" Type="CheckBox" X="25" Y="152" Width="320" Height="14" Property="NETWORK" CheckBoxValue="1"
+                 Text="Let consoles on other computers connect" />
+        <Control Id="NetworkText" Type="Text" X="40" Y="168" Width="305" Height="28" NoPrefix="yes"
+                 Text="They connect over HTTPS and sign in with their Windows accounts. Only administrators of this server, and you, are let in. The firewall is opened for this port:" />
+        <Control Id="PortLabel" Type="Text" X="40" Y="202" Width="30" Height="12" NoPrefix="yes" Text="Port:" />
+        <Control Id="Port" Type="Edit" X="72" Y="200" Width="50" Height="16" Property="NETWORKPORT"
+                 DisableCondition='NETWORK &lt;&gt; "1"' EnableCondition='NETWORK = "1"' />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="ConsoleServerDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Your OpenDeploy Server" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="The computer the console connects to." />
+        <Control Id="Intro" Type="Text" X="25" Y="58" Width="320" Height="28" NoPrefix="yes"
+                 Text="Enter the name or IP address of the computer the OpenDeploy Server is installed on. Add :port if it doesn't use 8455." />
+        <Control Id="ServerLabel" Type="Text" X="25" Y="96" Width="100" Height="12" NoPrefix="yes" Text="Server:" />
+        <Control Id="Server" Type="Edit" X="80" Y="94" Width="265" Height="16" Property="CONSOLESERVER" />
+        <Control Id="Example" Type="Text" X="80" Y="114" Width="265" Height="12" NoPrefix="yes" Text="For example deploy01 or deploy01.school.local" />
+        <Control Id="Later" Type="Text" X="25" Y="140" Width="320" Height="40" NoPrefix="yes"
+                 Text="You can leave it blank and enter it when the console first opens, or change it later with Change server in the console. The first time it connects, the console shows the server's certificate and asks you to trust it." />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="AccountErrorDlg" Width="280" Height="110" Title="[ProductName] Setup" NoMinimize="yes">
+        <Control Id="Message" Type="Text" X="15" Y="15" Width="250" Height="55" NoPrefix="yes" Text="[ACCOUNTERROR]" />
+        <Control Id="OK" Type="PushButton" X="209" Y="83" Width="56" Height="17" Default="yes" Cancel="yes" Text="!(loc.WixUIOK)">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
+    </UI>
+  </Fragment>
+</Wix>

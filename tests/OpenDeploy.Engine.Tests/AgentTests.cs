@@ -193,6 +193,17 @@ public class ConditionTests
     }
 
     [Fact]
+    public void Windows_releases()
+    {
+        _system.Os = new OsInfo("10.0.22631", "Windows 11 Pro", "Workstation");
+        Assert.True(Passes(new JobCondition { Type = "OS", Release = ["Windows10", "Windows11"] }));
+        Assert.False(Passes(new JobCondition { Type = "OS", Release = ["Windows10"] }));
+        _system.Os = new OsInfo("10.0.20348", "Windows Server 2022 Standard", "Server");
+        Assert.True(Passes(new JobCondition { Type = "OS", Release = ["Server2022"] }));
+        Assert.False(Passes(new JobCondition { Type = "OS", Release = ["Windows11"] }));
+    }
+
+    [Fact]
     public void Files_and_registry()
     {
         _system.FileVersions[@"C:\App\app.exe"] = "2.5.0.0";
