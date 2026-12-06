@@ -1,5 +1,8 @@
 name: CI
 
+# Every push builds and tests OpenDeploy and makes the installer. Pushing a tag such as
+# v0.1.0 also publishes a GitHub release with the installer and a zip of the programs.
+
 on:
   push:
     branches: [main]
@@ -14,6 +17,8 @@ jobs:
   build:
     name: Build and test (Windows)
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -21,18 +26,34 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Work out the version
+        id: version
+        shell: pwsh
+        run: |
+          # v0.1.0 -> 0.1.0. Untagged builds use the version in Directory.Build.props.
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -match '^v(\d+\.\d+\.\d+)$') {
+            $v = $Matches[1]
+          } else {
+            $v = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Version $v"
+
       - name: Restore
         run: dotnet restore OpenDeploy.slnx
 
       - name: Build
-        run: dotnet build OpenDeploy.slnx --configuration Release --no-restore
+        run: dotnet build OpenDeploy.slnx --configuration Release --no-restore -p:Version=${{ steps.version.outputs.version }}
 
       - name: Test
         run: dotnet test OpenDeploy.slnx --configuration Release --no-build --logger trx --results-directory TestResults
 
-      - name: Build opendeploy.exe and the runners
+      - name: Build the programs and the runners
         shell: pwsh
-        run: ./build.ps1
+        run: ./build.ps1 -Version ${{ steps.version.outputs.version }}
+
+      - name: Build the installer
+        run: dotnet build installer/OpenDeploy.Setup.wixproj --configuration Release -p:Version=${{ steps.version.outputs.version }} -o artifacts/installer
 
       - name: Upload OpenDeploy
         uses: actions/upload-artifact@v7
@@ -40,9 +61,43 @@ jobs:
           name: opendeploy-win-x64
           path: artifacts/opendeploy
 
+      - name: Upload the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: opendeploy-installer
+          path: artifacts/installer/**/*.msi
+          if-no-files-found: error
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: test-results
           path: TestResults
+
+  release:
+    name: Publish the release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          cd dist
+          (cd opendeploy-win-x64 && zip -qr "../OpenDeploy-$VERSION-win-x64.zip" .)
+          msi=$(find opendeploy-installer -name '*.msi' | head -n 1)
+          gh release create "$GITHUB_REF_NAME" \
+            "$msi" \
+            "OpenDeploy-$VERSION-win-x64.zip" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "OpenDeploy $VERSION" \
+            --generate-notes
