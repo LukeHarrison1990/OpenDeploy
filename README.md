@@ -4,7 +4,7 @@
 
 Free, open-source software deployment for Windows networks. Push installers to many computers at once, with no agent to install on them, multi-step packages, conditions, nested packages, and a ready-made package library built on the [WinGet community repository](https://github.com/microsoft/winget-pkgs).
 
-> **Status: early development (v0.1 in progress).** Packages and the package editor, the package library, groups, deploying to computers (by name, from a file or from Active Directory), the background server, the desktop console (on the server or on another computer) and the installer work today. See the [roadmap](docs/roadmap.md).
+> **Status: v0.1, the first release.** Packages and the package editor, the package library, groups, importing from PDQ Deploy, deploying to computers (by name, from a file or from Active Directory), the background server, the desktop console (on the server or on another computer) and the installer all work. It's early software: try it on a few computers before you rely on it. See the [roadmap](docs/roadmap.md) for what's next.
 
 ## What it does
 
@@ -16,41 +16,46 @@ Free, open-source software deployment for Windows networks. Push installers to m
 - **Groups of packages.** Deploy several packages in one go, in order (say, everything a new starter's PC needs), and if one fails on a computer the rest still run, and the console tells you which failed where. Save them as a group to reuse.
 - **Targets from Active Directory.** Browse the domain's OUs, groups and computers, or search it, and add a whole OU or group at once.
 - **A package library that stays current.** Pick an app from the WinGet repository and OpenDeploy downloads the vendor's installer, checks its SHA256 hash, works out the silent switches, and adds a check that skips computers already up to date. Your own changes survive updates.
+- **Manage it from anywhere.** Run the console on the server, or on any technician's PC: it connects over HTTPS and signs in with your Windows account, so there are no extra passwords.
 - **Plain files you can read.** Each package is a folder with a `package.yaml` and its installers. You can keep them in Git, diff them and edit them by hand.
 
-## Try it
+## Install it
 
-Download `opendeploy-win-x64` from the latest build (**Actions** > **CI** > the newest run > **Artifacts**) and unzip it somewhere permanent, such as `C:\Program Files\OpenDeploy`.
+The server and the console need Windows 10 or 11, or Windows Server 2016 or later. The computers you deploy to need the `ADMIN$` share and file sharing allowed through their firewall, as they are on most domain networks.
 
-**With the installer.** Download `OpenDeploy-<version>.msi` from the [latest release](https://github.com/LukeHarrison1990/OpenDeploy/releases/latest) and run it. After the MIT licence, choose what to install:
+**With the installer.** Download `OpenDeploy-<version>.msi` from the [latest release](https://github.com/LukeHarrison1990/OpenDeploy/releases/latest) and run it as an administrator. After the MIT licence, choose what to install:
 
 - **Console and Server** on one computer, for a single deployment server;
 - **Server only**, managed from consoles on other computers;
 - **Console only**, for a technician's computer: enter the server's name, or leave it for the console to ask.
 
-For the server, enter the account it deploys as (see [the server](docs/server.md)); the installer checks it before going on. Then open **OpenDeploy Console** from the Start menu.
+For the server, enter the account it deploys as: a domain account that's a local administrator on the computers you deploy to (see [the server](docs/server.md)). The installer checks the account and password before going on. Leave **Let consoles on other computers connect** ticked if you'll use the console from other PCs. Then open **OpenDeploy Console** from the Start menu. A console on another PC asks for the server's name the first time, and asks you to trust the server's certificate.
 
-**Without installing,** download `opendeploy-win-x64` from the latest build (**Actions** > **CI** > the newest run > **Artifacts**), install the service, and open the console:
+The installer isn't code-signed yet, so Windows SmartScreen may say it's from an unknown publisher: choose **More info**, then **Run anyway**. To install without the dialogs, for example from a script, see [the server](docs/server.md#installing).
+
+**Without installing.** The release also has `OpenDeploy-<version>-win-x64.zip`. Unzip it somewhere permanent, such as `C:\Program Files\OpenDeploy`, then, as an administrator:
 
 ```powershell
 .\opendeploy-server install --account CONTOSO\svc-opendeploy --network
 .\OpenDeployConsole
 ```
 
+## Use it
+
 Import packages from the **Package Library**, deploy them (or a group of them) from **Packages**, and follow each computer's progress in **Deployments**. Deployments run in the server, so closing the console doesn't stop them.
 
-**From the command line,** in a terminal in that folder:
+**From the command line.** The installer adds `opendeploy` to the path (with the zip, open a terminal in its folder and use `.\opendeploy`):
 
 ```powershell
-.\opendeploy library popular
-.\opendeploy library import 7zip.7zip Google.Chrome
-.\opendeploy package list
-.\opendeploy deploy "7-Zip" PC01 PC02
-.\opendeploy deploy "7-Zip" --ad-group "Finance PCs"
-.\opendeploy history
+opendeploy library popular
+opendeploy library import 7zip.7zip Google.Chrome
+opendeploy package list
+opendeploy deploy "7-Zip" PC01 PC02 --server
+opendeploy deploy "7-Zip" --ad-group "Finance PCs" --server
+opendeploy history
 ```
 
-Deploying runs as the signed-in account, which needs to be a local administrator on the computers. To deploy as a dedicated account instead, and keep deployments running when you sign out, install the [OpenDeploy Server](docs/server.md) service and add `--server`.
+With `--server`, the server deploys as its own account and the deployment keeps going if you close the terminal. Without it, the command line deploys as you, so you need to be a local administrator on the computers.
 
 Packages are kept in `C:\ProgramData\OpenDeploy\Packages`, the same place the PowerShell prototype uses, and deployment history in `History` beside it, in the same format. Set `OPENDEPLOY_ROOT` or pass `--root` to use another folder.
 
@@ -85,7 +90,7 @@ dotnet test OpenDeploy.slnx      # run the tests
 .\build.ps1                      # the console, opendeploy.exe, opendeploy-server.exe and the runners, in artifacts\opendeploy
 ```
 
-To build the installer after `build.ps1`: `dotnet build installer\OpenDeploy.Setup.wixproj -c Release -p:Version=0.1.0`. Pushing a tag such as `v0.1.0` makes GitHub build everything and publish a release with the installer.
+To build the installer after `build.ps1`: `dotnet build installer\OpenDeploy.Setup.wixproj -c Release -p:Version=0.1.0`. Every push to GitHub builds and tests everything and makes the installer (under **Actions**, in each run's **Artifacts**). Pushing a version tag such as `v0.1.0` also publishes a release with the installer and the zip.
 
 `build.ps1` builds the runners with Native AOT, which needs Visual Studio's "Desktop development with C++" workload. Without it, use `.\build.ps1 -NoAot`. See [CONTRIBUTING.md](CONTRIBUTING.md) for more.
 
