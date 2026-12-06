@@ -31,25 +31,25 @@
       <!-- Welcome, then the licence -->
       <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg" Condition="NOT Installed" />
       <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
-      <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="SetupTypeDlg" Condition='LicenseAccepted = "1"' />
+      <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="InstallTypeDlg" Condition='LicenseAccepted = "1"' />
 
       <!-- What to install: switches the Console and Server features on or off -->
-      <Publish Dialog="SetupTypeDlg" Control="Back" Event="NewDialog" Value="LicenseAgreementDlg" />
-      <Publish Dialog="SetupTypeDlg" Control="Next" Event="AddLocal" Value="Console" Order="1" Condition='INSTALLTYPE &lt;&gt; "Server"' />
-      <Publish Dialog="SetupTypeDlg" Control="Next" Event="Remove" Value="Console" Order="2" Condition='INSTALLTYPE = "Server"' />
-      <Publish Dialog="SetupTypeDlg" Control="Next" Event="AddLocal" Value="Server" Order="3" Condition='INSTALLTYPE &lt;&gt; "Console"' />
-      <Publish Dialog="SetupTypeDlg" Control="Next" Event="Remove" Value="Server" Order="4" Condition='INSTALLTYPE = "Console"' />
-      <Publish Dialog="SetupTypeDlg" Control="Next" Event="NewDialog" Value="ServiceAccountDlg" Order="5" Condition='INSTALLTYPE &lt;&gt; "Console"' />
-      <Publish Dialog="SetupTypeDlg" Control="Next" Event="NewDialog" Value="ConsoleServerDlg" Order="6" Condition='INSTALLTYPE = "Console"' />
+      <Publish Dialog="InstallTypeDlg" Control="Back" Event="NewDialog" Value="LicenseAgreementDlg" />
+      <Publish Dialog="InstallTypeDlg" Control="Next" Event="AddLocal" Value="Console" Order="1" Condition='INSTALLTYPE &lt;&gt; "Server"' />
+      <Publish Dialog="InstallTypeDlg" Control="Next" Event="Remove" Value="Console" Order="2" Condition='INSTALLTYPE = "Server"' />
+      <Publish Dialog="InstallTypeDlg" Control="Next" Event="AddLocal" Value="Server" Order="3" Condition='INSTALLTYPE &lt;&gt; "Console"' />
+      <Publish Dialog="InstallTypeDlg" Control="Next" Event="Remove" Value="Server" Order="4" Condition='INSTALLTYPE = "Console"' />
+      <Publish Dialog="InstallTypeDlg" Control="Next" Event="NewDialog" Value="ServiceAccountDlg" Order="5" Condition='INSTALLTYPE &lt;&gt; "Console"' />
+      <Publish Dialog="InstallTypeDlg" Control="Next" Event="NewDialog" Value="ConsoleServerDlg" Order="6" Condition='INSTALLTYPE = "Console"' />
 
       <!-- The server: its account (checked before moving on) -->
-      <Publish Dialog="ServiceAccountDlg" Control="Back" Event="NewDialog" Value="SetupTypeDlg" />
+      <Publish Dialog="ServiceAccountDlg" Control="Back" Event="NewDialog" Value="InstallTypeDlg" />
       <Publish Dialog="ServiceAccountDlg" Control="Next" Event="DoAction" Value="CheckServiceAccount" Order="1" />
       <Publish Dialog="ServiceAccountDlg" Control="Next" Event="SpawnDialog" Value="AccountErrorDlg" Order="2" Condition='ACCOUNTERROR &lt;&gt; ""' />
       <Publish Dialog="ServiceAccountDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="3" Condition='ACCOUNTERROR = ""' />
 
       <!-- The console on its own: which server -->
-      <Publish Dialog="ConsoleServerDlg" Control="Back" Event="NewDialog" Value="SetupTypeDlg" />
+      <Publish Dialog="ConsoleServerDlg" Control="Back" Event="NewDialog" Value="InstallTypeDlg" />
       <Publish Dialog="ConsoleServerDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
 
       <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ServiceAccountDlg" Order="1" Condition='NOT Installed AND INSTALLTYPE &lt;&gt; "Console"' />
@@ -67,7 +67,7 @@
 
   <Fragment>
     <UI>
-      <Dialog Id="SetupTypeDlg" Width="370" Height="270" Title="[ProductName] Setup">
+      <Dialog Id="InstallTypeDlg" Width="370" Height="270" Title="[ProductName] Setup">
         <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
         <Control Id="Title" Type="Text" X="15" Y="6" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}What do you want to install?" />
