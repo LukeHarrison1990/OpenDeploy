@@ -44,7 +44,8 @@ public sealed class JobAgent(ITargetSystem system, IProcessRunner processes, Tim
                 ct.ThrowIfCancellationRequested();
                 var step = job.Steps[i];
                 log.Write($"Step {i + 1}/{job.Steps.Count}: {step.Name} [{step.Type}]");
-                WriteAtomic(Path.Combine(jobDirectory, JobFiles.Progress), ProtocolJson.Serialize(new RunProgress { Step = i + 1, Total = job.Steps.Count, Name = step.Name }));
+                // Only for the console's "Step 2/5" text: never worth failing the deployment over.
+                TryWriteAtomic(Path.Combine(jobDirectory, JobFiles.Progress), ProtocolJson.Serialize(new RunProgress { Step = i + 1, Total = job.Steps.Count, Name = step.Name }));
 
                 var sr = new StepResult { Index = i, Name = step.Name, Package = step.Package, Type = step.Type, StartTime = _time.GetLocalNow() };
                 result.Steps.Add(sr);
@@ -327,11 +328,39 @@ public sealed class JobAgent(ITargetSystem system, IProcessRunner processes, Tim
         return text.Length <= MaxOutput ? text : "..." + text[^MaxOutput..];
     }
 
+    /// <summary>
+    /// Writes a file the server reads, all at once. On Windows, replacing a file fails while
+    /// something has it open, and the server reads these files every few seconds (antivirus
+    /// can briefly open them too), so a failed replace is tried again for up to a second.
+    /// </summary>
     internal static void WriteAtomic(string path, string content)
     {
         var temp = path + ".tmp";
         File.WriteAllText(temp, content);
-        File.Move(temp, path, overwrite: true);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temp, path, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 20)
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
+
+    private static void TryWriteAtomic(string path, string content)
+    {
+        try
+        {
+            WriteAtomic(path, content);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The next step's progress, or the results, will do.
+        }
     }
 
     private sealed class JobLog(string path, TimeProvider time)
