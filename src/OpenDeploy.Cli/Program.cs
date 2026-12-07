@@ -91,7 +91,7 @@ static async Task<int> Run(CommandLine cl, CancellationToken ct)
         case ("library", "popular"):
             return LibraryCommands.Popular(cl.Positional(2));
         case ("library", "search"):
-            return LibraryCommands.Search(cl.Required(2, "search text"));
+            return await LibraryCommands.Search(string.Join(' ', cl.PositionalsFrom(2)), ct).ConfigureAwait(false);
         case ("library", "import"):
             return await LibraryCommands.Import(paths, cl, ct).ConfigureAwait(false);
         case ("library", "check"):
@@ -182,20 +182,44 @@ namespace OpenDeploy.Cli
             return 0;
         }
 
-        public static int Search(string query)
+        /// <summary>WinGet's index, kept per user so it works without administrator rights.</summary>
+        private static WinGetIndexStore IndexStore(HttpClient http) => new(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenDeploy", "WinGet"), http);
+
+        public static async Task<int> Search(string query, CancellationToken ct)
         {
-            var hits = PopularPackages.Search(query).ToList();
-            if (hits.Count > 0)
+            if (string.IsNullOrWhiteSpace(query))
             {
-                Output.Table(["WinGet ID", "Name", "Category"], hits.Select(p => new[] { p.Id, p.Name, p.Category }));
+                throw new UsageException("Give some text to search for, e.g. opendeploy library search chrome");
             }
-            else
+            using var http = WinGetClient.CreateHttpClient();
+            using var store = IndexStore(http);
+            WinGetIndex index;
+            try
             {
-                Console.WriteLine($"Nothing in the popular list matches '{query}'.");
+                index = await store.GetAsync(false, ct).ConfigureAwait(false);
             }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or InvalidOperationException or DllNotFoundException)
+            {
+                Output.Error($"WinGet's package index couldn't be downloaded: {ex.Message}");
+                Console.WriteLine("It comes from cdn.winget.microsoft.com. You can still import a package by its WinGet ID.");
+                return 1;
+            }
+
+            const int Shown = 30;
+            var hits = index.Search(query, Shown, out var total);
+            if (hits.Count == 0)
+            {
+                Console.WriteLine($"No WinGet package matches '{query}'.");
+                return 0;
+            }
+            Output.Table(["WinGet ID", "Name", "Latest version"], hits.Select(e => new[] { e.Id, e.Name, e.Version }));
             Console.WriteLine();
-            Console.WriteLine("Searching all of WinGet from here is coming in a later version. Meanwhile, find any");
-            Console.WriteLine("package ID at https://winget.run or https://winstall.app and import it by ID.");
+            if (total > hits.Count)
+            {
+                Console.WriteLine($"The best {hits.Count} of {total} matches. Add words to narrow the search.");
+            }
+            Console.WriteLine("Import with: opendeploy library import <WinGet ID>");
             return 0;
         }
 
@@ -223,7 +247,8 @@ namespace OpenDeploy.Cli
 
             paths.EnsureCreated();
             using var http = WinGetClient.CreateHttpClient();
-            var library = new PackageLibrary(new PackageRepository(paths), new WinGetClient(http));
+            using var store = IndexStore(http);
+            var library = new PackageLibrary(new PackageRepository(paths), new WinGetClient(http), null, store);
             var progress = new Progress<string>(m => Console.WriteLine($"  {m}..."));
             var failed = 0;
             foreach (var id in ids)
@@ -253,7 +278,8 @@ namespace OpenDeploy.Cli
                 return 0;
             }
             using var http = WinGetClient.CreateHttpClient();
-            var library = new PackageLibrary(repo, new WinGetClient(http));
+            using var store = IndexStore(http);
+            var library = new PackageLibrary(repo, new WinGetClient(http), null, store);
             var rows = new List<string[]>();
             foreach (var p in packages)
             {
@@ -282,7 +308,8 @@ namespace OpenDeploy.Cli
                 throw new UsageException("Give the package names to update, or --all.");
             }
             using var http = WinGetClient.CreateHttpClient();
-            var library = new PackageLibrary(repo, new WinGetClient(http));
+            using var store = IndexStore(http);
+            var library = new PackageLibrary(repo, new WinGetClient(http), null, store);
             var progress = new Progress<string>(m => Console.WriteLine($"  {m}..."));
             var failed = 0;
             foreach (var name in names)

@@ -18,7 +18,7 @@ internal static class Output
 
         Package library (WinGet community repository)
           library popular [filter]           List the curated popular packages
-          library search <text>              Search the popular list
+          library search <text>              Search every package in WinGet
           library import <id>... [options]   Create packages from WinGet IDs
               --arch x64|x86|arm64             Installer architecture (default x64)
               --prefer msi|exe                 Installer type to prefer (default msi)

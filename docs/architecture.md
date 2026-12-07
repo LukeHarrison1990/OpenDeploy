@@ -21,7 +21,7 @@ OpenDeploy is split into parts that each do one job. All of them work today; the
 
 | Project | Status | Purpose |
 |---|---|---|
-| `OpenDeploy.Core` | Done | Package model, YAML reading and writing, validation, nested-package expansion, WinGet package library. No Windows-only code, so it builds and tests anywhere. |
+| `OpenDeploy.Core` | Done | Package model, YAML reading and writing, validation, nested-package expansion, WinGet package library. Builds anywhere. SQLite (PDQ Deploy's database, WinGet's index) is read with Windows' own `winsqlite3.dll`; tests on other systems point it at the system's SQLite. |
 | `OpenDeploy.Cli` | Done | `opendeploy.exe`: packages and the package library from the command line. |
 | `OpenDeploy.Protocol` | Done | `job.json`, `progress.json` and `results.json`: what the engine and runner exchange, with source-generated JSON. |
 | `OpenDeploy.Agent` | Done | Runs a job: checks conditions, runs steps, records results. Talks to the computer through `ITargetSystem` and `IProcessRunner`, so it's tested without Windows. |

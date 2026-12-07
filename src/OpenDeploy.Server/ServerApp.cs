@@ -135,7 +135,8 @@ public static partial class ServerApp
         builder.Services.AddSingleton(new DeploymentEngine(hostFactory, runners ?? new RunnerFiles(string.Empty, string.Empty), services.Timings));
         builder.Services.AddSingleton<DeploymentManager>();
         builder.Services.AddSingleton(_ => new LibraryService(repository,
-            services.WebHandler is null ? WinGetClient.CreateHttpClient() : new HttpClient(services.WebHandler, disposeHandler: false)));
+            services.WebHandler is null ? WinGetClient.CreateHttpClient() : new HttpClient(services.WebHandler, disposeHandler: false),
+            Path.Combine(settings.Paths.Cache, "WinGet")));
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
 
         var app = builder.Build();

@@ -53,6 +53,12 @@ public interface IOpenDeployServer
 
     Task<List<PopularView>> GetPopularAsync(CancellationToken ct = default);
 
+    /// <summary>Searches every package in WinGet (the server keeps a copy of WinGet's index).</summary>
+    Task<LibrarySearchResult> SearchLibraryAsync(string text, int max = 200, CancellationToken ct = default);
+
+    /// <summary>A WinGet package's details, and which installer importing it would use.</summary>
+    Task<LibraryDetailsView> GetLibraryDetailsAsync(string id, string architecture, string preferType, CancellationToken ct = default);
+
     Task<List<ImportResult>> ImportAsync(ImportRequest request, CancellationToken ct = default);
 
     /// <summary>Reads PDQ Deploy exports and says what importing them would do.</summary>

@@ -171,6 +171,11 @@ internal static class Api
 
         api.MapGet("/library/popular", () => PopularPackages.All.Select(p => new PopularView(p.Id, p.Name, p.Category)));
 
+        api.MapGet("/library/search", (string? q, int? max, LibraryService library, CancellationToken ct) => library.SearchAsync(q, max ?? 200, ct));
+
+        api.MapGet("/library/details", (string id, string? arch, string? prefer, LibraryService library, CancellationToken ct) =>
+            library.DetailsAsync(id, arch ?? "x64", prefer ?? "msi", ct));
+
         api.MapPost("/library/import", (ImportRequest request, LibraryService library, CancellationToken ct) => library.ImportAsync(request, ct));
 
         api.MapGet("/library/updates", (LibraryService library, CancellationToken ct) => library.CheckAsync(ct));

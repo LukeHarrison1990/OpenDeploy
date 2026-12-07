@@ -17,7 +17,7 @@ Free, open-source software deployment for Windows networks. Push installers to m
 - **Switch from PDQ Deploy.** Import PDQ Deploy packages straight from an installed copy, or from its exported `.xml` files. Folders become groups. Export and import OpenDeploy's own packages too, with or without their installers.
 - **Groups of packages.** Deploy several packages in one go, in order (say, everything a new starter's PC needs), and if one fails on a computer the rest still run, and the console tells you which failed where. Save them as a group to reuse.
 - **Targets from Active Directory.** Browse the domain's OUs, groups and computers, or search it, and add a whole OU or group at once.
-- **A package library that stays current.** Pick an app from the WinGet repository and OpenDeploy downloads the vendor's installer, checks its SHA256 hash, works out the silent switches, and adds a check that skips computers already up to date. Your own changes survive updates.
+- **A package library that stays current.** Search every app in the WinGet community repository, pick one, and OpenDeploy downloads the vendor's installer, checks its SHA256 hash, works out the silent switches, and adds a check that skips computers already up to date. Your own changes survive updates.
 - **Manage it from anywhere.** Run the console on the server, or on any technician's PC: it connects over HTTPS and signs in with your Windows account, so there are no extra passwords.
 - **Plain files you can read.** Each package is a folder with a `package.yaml` and its installers. You can keep them in Git, diff them and edit them by hand.
 

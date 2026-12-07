@@ -338,14 +338,22 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
         <h2>The package library</h2>
         <p>The <span class="ui">Package Library</span> screen builds ready-to-deploy packages from the WinGet community repository, Microsoft's public list of installers for thousands of Windows apps.</p>
 
+        <h3>Finding a package</h3>
+        <p>The screen opens with a list of popular packages. Type in the search box to search every package in WinGet by name, ID or tag, for example <code>zoom</code>, <code>adobe reader</code> or <code>7zip</code>. Popular packages that match come first, then the rest of WinGet's matches, best first. Every word you type must match, so add words to narrow a long list down.</p>
+        <p>Select a package to see its publisher and description beside the list, and the installer an import would use, such as <em>MSI for x64, installed silently for all users</em>. If it can't be deployed, for example because it's only published as MSIX, it says so in red before you try.</p>
+        <p>Ticks are kept while you search, so you can tick packages from several searches and import them all at once.</p>
+
         <h3>Importing a package</h3>
         <ol class="procedure">
-          <li>Tick the apps you want in the list of popular packages, or type any WinGet ID, such as <code>Microsoft.PowerToys</code>. You can find IDs at winget.run or with <code>winget search</code>.</li>
+          <li>Tick the packages you want. If you already know a package's WinGet ID, such as <code>Microsoft.PowerToys</code>, you can also type it in the <span class="ui">or WinGet ID</span> box.</li>
           <li>Choose the <span class="ui">Architecture</span> and whether to <span class="ui">Prefer</span> MSI or EXE installers.</li>
           <li>Leave <span class="ui">Skip if up to date</span> ticked to add a condition that skips computers that already have this version or newer.</li>
           <li>Choose <span class="ui">Import</span>. OpenDeploy downloads the installer from the vendor, refuses it if its SHA256 hash doesn't match the one published, works out its silent switches, and saves the package.</li>
         </ol>
         <p>Library packages then appear on the Packages screen like any other. You can add your own steps and conditions to them.</p>
+
+        <h3>Where the list comes from</h3>
+        <p>The server searches its own copy of the index WinGet itself uses, downloaded from Microsoft (<code>cdn.winget.microsoft.com</code>) and refreshed once a day, so searching is instant and WinGet doesn't need to be installed anywhere. The first search after installing takes a few seconds while the index downloads. Each package's details and manifest come from GitHub, and its installer from the vendor.</p>
 
         <h3>Updating library packages</h3>
         <p>Choose <span class="ui">Check for updates</span> to see which library packages have a newer version. Tick the ones you want and choose <span class="ui">Update ticked</span>, or <span class="ui">Update all</span>. An update replaces the parts the library made and keeps the steps and conditions you added.</p>
@@ -495,6 +503,7 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
         <h2>The command line</h2>
         <p>The <code>opendeploy</code> command does most of what the console does, for scripts and scheduled tasks. Run <code>opendeploy help</code> for every command and option.</p>
         <pre><code>opendeploy package list
+opendeploy library search adobe reader
 opendeploy library import 7zip.7zip Google.Chrome
 opendeploy deploy "7-Zip" PC01 PC02 --server
 opendeploy deploy "Google Chrome" --ad-ou "OU=Workstations,DC=contoso,DC=com" --server
@@ -590,6 +599,10 @@ Restart-Service OpenDeploy</code></pre>
           <div>
             <dt>The console says the server's certificate has changed.</dt>
             <dd>That's expected if the server was rebuilt or its certificate was replaced. Check the new fingerprint with <code>opendeploy-server certificate</code> on the server before you trust it. If nothing changed on the server, don't connect, and find out why.</dd>
+          </div>
+          <div>
+            <dt>Searching the package library says WinGet's index couldn't be downloaded.</dt>
+            <dd>The server needs to reach <code>cdn.winget.microsoft.com</code> for the index, <code>raw.githubusercontent.com</code> for package details, and the vendors' download sites for installers. Allow them through your proxy or firewall for the server. Meanwhile you can still import a package by typing its WinGet ID.</dd>
           </div>
           <div>
             <dt>The update check or download fails.</dt>

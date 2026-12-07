@@ -47,6 +47,9 @@ public sealed class WinGetInstaller(YamlMap fields)
     public bool IsMsi => InstallerType is "msi" or "wix";
 }
 
+/// <summary>What importing a package would give: its details, and the installer it would use or why it can't be deployed.</summary>
+public sealed record WinGetDetails(string Id, string Name, string Version, string? Publisher, string? Description, string? Installer, string? Problem);
+
 /// <summary>Which installer to pick when a package offers several.</summary>
 public sealed record InstallerPreferences(string Architecture = "x64", string PreferType = "msi", string Locale = "en-US");
 

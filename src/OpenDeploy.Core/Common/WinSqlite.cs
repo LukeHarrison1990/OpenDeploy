@@ -1,17 +1,19 @@
-using System.IO;
 using System.Runtime.InteropServices;
 
-namespace OpenDeploy.Desktop;
+namespace OpenDeploy.Core.Common;
 
 /// <summary>
-/// Reads tables from a SQLite database with the SQLite engine that comes with Windows 10 and later
-/// (winsqlite3.dll), so reading PDQ Deploy's database needs nothing extra installed or shipped.
+/// Reads a SQLite database with the SQLite engine that comes with Windows 10 and later
+/// (winsqlite3.dll), so reading PDQ Deploy's database or WinGet's index needs nothing extra
+/// installed or shipped. (Elsewhere, such as in tests on Linux, the process can map
+/// winsqlite3.dll to the system's own SQLite library: they share the same C interface.)
 /// </summary>
-internal sealed partial class WinSqlite : IDisposable
+public sealed partial class WinSqlite : IDisposable
 {
     private const int Ok = 0;
     private const int Row = 100;
     private const int Done = 101;
+    private const int OpenReadOnly = 0x1;
     private const int OpenReadWrite = 0x2;
     private const int TypeInteger = 1;
     private const int TypeFloat = 2;
@@ -19,9 +21,13 @@ internal sealed partial class WinSqlite : IDisposable
 
     private nint _db;
 
-    public WinSqlite(string path)
+    /// <param name="readOnly">
+    /// Open without the right to change it. PDQ Deploy's database is opened read-write, though
+    /// nothing is written, so SQLite can read the changes still in its write-ahead log.
+    /// </param>
+    public WinSqlite(string path, bool readOnly = false)
     {
-        if (Open(path, out _db, OpenReadWrite, 0) != Ok)
+        if (Open(path, out _db, readOnly ? OpenReadOnly : OpenReadWrite, 0) != Ok)
         {
             var message = Error();
             Dispose();
@@ -33,7 +39,7 @@ internal sealed partial class WinSqlite : IDisposable
     public List<IReadOnlyDictionary<string, object?>> Table(string table)
     {
         var rows = new List<IReadOnlyDictionary<string, object?>>();
-        if (!Tables().Contains(table, StringComparer.OrdinalIgnoreCase))
+        if (!HasTable(table))
         {
             return rows;
         }
@@ -53,6 +59,17 @@ internal sealed partial class WinSqlite : IDisposable
         }
         return _tables;
     }
+
+    /// <summary>The rows a query returns (columns by name).</summary>
+    public List<IReadOnlyDictionary<string, object?>> Query(string sql)
+    {
+        var rows = new List<IReadOnlyDictionary<string, object?>>();
+        Query(sql, rows);
+        return rows;
+    }
+
+    /// <summary>Whether the database has this table.</summary>
+    public bool HasTable(string table) => Tables().Contains(table);
 
     private void Query(string sql, List<IReadOnlyDictionary<string, object?>> rows)
     {

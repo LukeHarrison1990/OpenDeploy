@@ -30,7 +30,11 @@ public sealed record UpdateCheck(string Name, string WinGetId, string? Current, 
 /// steps and conditions are marked Managed, so updates replace only those and
 /// keep anything people added themselves.
 /// </summary>
-public sealed partial class PackageLibrary(PackageRepository repository, WinGetClient client, TimeProvider? time = null)
+/// <param name="index">
+/// WinGet's index, if available: it gives each package's latest version and the exact spelling of
+/// its ID without asking GitHub's API, which only allows about 60 requests an hour.
+/// </param>
+public sealed partial class PackageLibrary(PackageRepository repository, WinGetClient client, TimeProvider? time = null, WinGetIndexStore? index = null)
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -41,8 +45,7 @@ public sealed partial class PackageLibrary(PackageRepository repository, WinGetC
 
     public async Task<StoredPackage> ImportAsync(string id, ImportOptions options, IProgress<string>? progress = null, CancellationToken ct = default)
     {
-        progress?.Report($"Reading the {id} manifest");
-        var meta = await client.GetPackageAsync(id, options.Version, ct).ConfigureAwait(false);
+        (id, var meta) = await ReadPackageAsync(id, options.Version, progress, ct).ConfigureAwait(false);
         var prefs = new InstallerPreferences(options.Architecture, options.PreferType, options.Locale);
         var installer = InstallerSelector.Select(meta.InstallerManifest, prefs);
 
@@ -96,6 +99,10 @@ public sealed partial class PackageLibrary(PackageRepository repository, WinGetC
     public async Task<UpdateCheck> CheckAsync(StoredPackage package, CancellationToken ct = default)
     {
         var id = package.Definition.WinGetId ?? throw new InvalidOperationException($"'{package.Name}' wasn't imported from the package library.");
+        if (index is not null && (await index.TryGetAsync(ct).ConfigureAwait(false))?.Find(id) is { } entry)
+        {
+            return new UpdateCheck(package.Name, id, package.Definition.Version, entry.Version);
+        }
         var versions = await client.GetVersionsAsync(id, ct).ConfigureAwait(false);
         var latest = versions.Count > 0 ? versions[0] : throw new WinGetPackageNotFoundException(id);
         return new UpdateCheck(package.Name, id, package.Definition.Version, latest);
@@ -106,7 +113,7 @@ public sealed partial class PackageLibrary(PackageRepository repository, WinGetC
     {
         var d = package.Definition;
         var id = d.WinGetId ?? throw new InvalidOperationException($"'{package.Name}' wasn't imported from the package library.");
-        var meta = await client.GetPackageAsync(id, null, ct).ConfigureAwait(false);
+        (_, var meta) = await ReadPackageAsync(id, null, null, ct).ConfigureAwait(false);
         var check = new UpdateCheck(package.Name, id, d.Version, meta.Version);
         if (!check.UpdateAvailable && !force)
         {
@@ -139,6 +146,66 @@ public sealed partial class PackageLibrary(PackageRepository repository, WinGetC
             if (File.Exists(path)) File.Delete(path);
         }
         return check;
+    }
+
+    /// <summary>
+    /// Reads a package's manifests. With the index, the latest version and the ID's exact spelling
+    /// come from it, so nothing is asked of GitHub's API; without it (or if the index is a little
+    /// behind GitHub), the version folders are listed through the API as before.
+    /// </summary>
+    private async Task<(string Id, WinGetPackage Package)> ReadPackageAsync(string id, string? version, IProgress<string>? progress, CancellationToken ct)
+    {
+        id = id.Trim();
+        var entry = index is null ? null : (await index.TryGetAsync(ct).ConfigureAwait(false))?.Find(id);
+        if (entry is not null)
+        {
+            id = entry.Id;
+        }
+        progress?.Report($"Reading the {id} manifest");
+        if (entry is not null && version is null)
+        {
+            try
+            {
+                return (id, await client.GetPackageAsync(id, entry.Version, ct).ConfigureAwait(false));
+            }
+            catch (WinGetPackageNotFoundException)
+            {
+                // The index can be a few hours apart from GitHub: fall back to listing the versions.
+            }
+        }
+        return (id, await client.GetPackageAsync(id, version, ct).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// What importing a package would give, without downloading its installer: its details, and
+    /// which installer would be used or why it can't be deployed.
+    /// </summary>
+    public async Task<WinGetDetails> InspectAsync(string id, InstallerPreferences preferences, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        var (exactId, meta) = await ReadPackageAsync(id, null, null, ct).ConfigureAwait(false);
+        string? installerText = null;
+        string? problem = null;
+        try
+        {
+            var installer = InstallerSelector.Select(meta.InstallerManifest, preferences);
+            var type = installer.InstallerType switch
+            {
+                "msi" or "wix" => "MSI",
+                "burn" => "WiX bundle (EXE)",
+                "inno" => "Inno Setup (EXE)",
+                "nullsoft" => "NSIS (EXE)",
+                "" => "EXE",
+                var t => t.ToUpperInvariant(),
+            };
+            var arch = string.IsNullOrEmpty(installer.Architecture) || installer.Architecture == "neutral" ? "any architecture" : installer.Architecture;
+            installerText = $"{type} for {arch}, installed silently for all users";
+        }
+        catch (NoSuitableInstallerException ex)
+        {
+            problem = ex.Message;
+        }
+        return new WinGetDetails(exactId, meta.Name, meta.Version, meta.Publisher, meta.Description, installerText, problem);
     }
 
     /// <summary>

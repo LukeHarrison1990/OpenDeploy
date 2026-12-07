@@ -122,6 +122,18 @@ public sealed record UpdateView(string Name, string WinGetId, string? Current, s
 
 public sealed record PopularView(string Id, string Name, string Category);
 
+/// <summary>
+/// Packages in WinGet matching a search, best first. Total: how many matched (only the best are
+/// listed). Available: how many packages the index holds. Problem: why it couldn't be searched.
+/// </summary>
+public sealed record LibrarySearchResult(IReadOnlyList<LibraryItemView> Items, int Total, int Available, DateTimeOffset? IndexDate, string? Problem);
+
+/// <summary>A WinGet package in search results. Category: its category in the popular list, if it's there.</summary>
+public sealed record LibraryItemView(string Id, string Name, string Version, string? Category);
+
+/// <summary>What importing a WinGet package would give: the installer it would use, or why it can't be deployed (Problem).</summary>
+public sealed record LibraryDetailsView(string Id, string Name, string Version, string? Publisher, string? Description, string? Installer, string? Problem);
+
 public sealed record ErrorView(string Error);
 
 /// <summary>

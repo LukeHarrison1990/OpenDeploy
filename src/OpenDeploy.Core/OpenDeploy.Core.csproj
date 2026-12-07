@@ -3,6 +3,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>OpenDeploy.Core</RootNamespace>
     <Description>OpenDeploy core: package format, validation and the WinGet-based package library.</Description>
+    <!-- For WinSqlite's calls into Windows' own SQLite engine. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="YamlDotNet" />

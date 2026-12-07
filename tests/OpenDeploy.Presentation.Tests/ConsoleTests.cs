@@ -317,6 +317,7 @@ public sealed class ConsoleTests : IDisposable
         Assert.False(lib.ImportCommand.CanExecute(null));
 
         lib.Search = "browsers";
+        await lib.SearchTask;
         Assert.Equal(2, lib.Items.Count);
         lib.Items.Single(i => i.Name == "Firefox").IsChecked = true;
         Assert.Equal("1 package ticked.", lib.SelectedText);

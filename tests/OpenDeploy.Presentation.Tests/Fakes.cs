@@ -263,6 +263,28 @@ internal sealed class FakeServer : IOpenDeployServer
         new("Google.Chrome", "Google Chrome", "Browsers"),
     ]);
 
+    /// <summary>What a search of WinGet finds.</summary>
+    public LibrarySearchResult SearchResult { get; set; } = new([], 0, 16000, null, null);
+
+    public List<string> Searches { get; } = [];
+
+    public Task<LibrarySearchResult> SearchLibraryAsync(string text, int max = 200, CancellationToken ct = default)
+    {
+        Searches.Add(text);
+        return Reply(SearchResult);
+    }
+
+    /// <summary>Package details by ID; an unknown ID is "not found".</summary>
+    public Dictionary<string, LibraryDetailsView> Details { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public List<(string Id, string Architecture, string PreferType)> DetailRequests { get; } = [];
+
+    public Task<LibraryDetailsView> GetLibraryDetailsAsync(string id, string architecture, string preferType, CancellationToken ct = default)
+    {
+        DetailRequests.Add((id, architecture, preferType));
+        return Details.TryGetValue(id, out var d) ? Reply(d) : throw new ServerException($"WinGet package '{id}' wasn't found.", 404);
+    }
+
     public List<PdqImportRequest> PdqImports { get; } = [];
 
     public List<ExportRequest> Exports { get; } = [];

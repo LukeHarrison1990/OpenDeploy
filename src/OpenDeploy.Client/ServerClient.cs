@@ -232,6 +232,12 @@ public sealed class ServerClient : IOpenDeployServer, IDisposable
 
     public Task<List<PopularView>> GetPopularAsync(CancellationToken ct = default) => Get<List<PopularView>>("api/library/popular", ct);
 
+    public Task<LibrarySearchResult> SearchLibraryAsync(string text, int max = 200, CancellationToken ct = default) =>
+        Get<LibrarySearchResult>($"api/library/search?q={Uri.EscapeDataString(text)}&max={max}", ct);
+
+    public Task<LibraryDetailsView> GetLibraryDetailsAsync(string id, string architecture, string preferType, CancellationToken ct = default) =>
+        Get<LibraryDetailsView>($"api/library/details?id={Uri.EscapeDataString(id)}&arch={Uri.EscapeDataString(architecture)}&prefer={Uri.EscapeDataString(preferType)}", ct);
+
     public Task<List<ImportResult>> ImportAsync(ImportRequest request, CancellationToken ct = default) =>
         Post<List<ImportResult>>("api/library/import", request, ct);
 
