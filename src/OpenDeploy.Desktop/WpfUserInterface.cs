@@ -92,6 +92,8 @@ internal sealed class WpfUserInterface : IUserInterface
         }
     }
 
+    public void CopyText(string text) => Clipboard.SetText(text);
+
     public void Open(string pathOrUrl)
     {
         try

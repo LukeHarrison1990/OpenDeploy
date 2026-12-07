@@ -28,12 +28,13 @@ public sealed class ExportViewModel : DialogViewModel
     private readonly Session _session;
     private bool _includeFiles = true;
 
-    public ExportViewModel(Session session, IEnumerable<PackageSummary> packages, IEnumerable<GroupView> groups, string? selected = null)
+    /// <param name="selected">Packages and groups to tick to start with (those selected on the Packages screen).</param>
+    public ExportViewModel(Session session, IEnumerable<PackageSummary> packages, IEnumerable<GroupView> groups, IReadOnlyCollection<string>? selected = null)
     {
         _session = session;
         Rows = [.. groups.Select(g => new ExportRow(g.Name, true, Format.Count(g.Packages.Count, "package"))),
                 .. packages.Select(p => new ExportRow(p.Name, false, p.Version ?? string.Empty))];
-        foreach (var r in Rows.Where(r => r.Name.Equals(selected, StringComparison.OrdinalIgnoreCase)).Take(1))
+        foreach (var r in Rows.Where(r => selected?.Contains(r.Name, StringComparer.OrdinalIgnoreCase) == true))
         {
             r.IsChecked = true;
         }

@@ -23,7 +23,7 @@ public sealed class PackagesViewModel : ObservableObject
     {
         _session = session;
         _deploy = deploy;
-        DeployCommand = new AsyncCommand(() => _deploy(SelectionToDeploy(), null), () => _selected is not null && _session.IsConnected);
+        DeployCommand = new AsyncCommand(() => _deploy(SelectionToDeploy(), null), () => (_selected is not null || SelectedRows.Count > 0) && _session.IsConnected);
         NewGroupCommand = new AsyncCommand(() => EditGroupAsync(null), () => _session.IsConnected && _packages.Count > 0);
         EditGroupCommand = new AsyncCommand(() => EditGroupAsync((_selected as GroupRow)?.Group), () => _selected is GroupRow && _session.IsConnected);
         DeleteGroupCommand = new AsyncCommand(DeleteGroupAsync, () => _selected is GroupRow && _session.IsConnected);
@@ -34,7 +34,20 @@ public sealed class PackagesViewModel : ObservableObject
         ExportCommand = new Command(Export, () => _session.IsConnected && _all.Count > 0);
         EditCommand = new AsyncCommand(EditAsync, () => _selected is not null && _session.IsConnected);
         DuplicateCommand = new AsyncCommand(DuplicateAsync, () => _selected is PackageRow && _session.IsConnected);
-        DeleteCommand = new AsyncCommand(DeleteAsync, () => _selected is not null && _session.IsConnected);
+        DeleteCommand = new AsyncCommand(DeleteAsync, () => (_selected is not null || SelectedRows.Count > 0) && _session.IsConnected);
+    }
+
+    /// <summary>
+    /// Every row selected (Ctrl+click and Shift+click select several), in the list's order. With
+    /// none flagged, the current row.
+    /// </summary>
+    public IReadOnlyList<PackageListRow> SelectedRows
+    {
+        get
+        {
+            var rows = Items.Where(r => r.IsSelected).ToList();
+            return rows.Count > 0 ? rows : _selected is null ? [] : [_selected];
+        }
     }
 
     public ObservableCollection<PackageListRow> Items { get; } = [];
@@ -161,12 +174,26 @@ public sealed class PackagesViewModel : ObservableObject
     public void Select(string name, bool group) =>
         Selected = Items.FirstOrDefault(r => r.IsGroup == group && r.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    private DeploySelection? SelectionToDeploy() => _selected switch
+    /// <summary>
+    /// What Deploy deploys: the selected package or group, or (with several selected) all of them in
+    /// the list's order, groups giving their packages, as one deployment.
+    /// </summary>
+    private DeploySelection? SelectionToDeploy()
     {
-        GroupRow g => new DeploySelection(g.Group.Packages, g.Name),
-        PackageRow p => new DeploySelection([p.Name]),
-        _ => null,
-    };
+        var rows = SelectedRows;
+        if (rows.Count == 1)
+        {
+            return rows[0] switch
+            {
+                GroupRow g => new DeploySelection(g.Group.Packages, g.Name),
+                PackageRow p => new DeploySelection([p.Name]),
+                _ => null,
+            };
+        }
+        var packages = rows.SelectMany(r => r is GroupRow g ? g.Group.Packages : [r.Name])
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return packages.Count == 0 ? null : new DeploySelection(packages);
+    }
 
     private Task NewFromInstallerAsync()
     {
@@ -230,7 +257,7 @@ public sealed class PackagesViewModel : ObservableObject
 
     private void Export()
     {
-        _session.Ui.ShowDialog(new ExportViewModel(_session, _packages, _groups, _selected?.Name));
+        _session.Ui.ShowDialog(new ExportViewModel(_session, _packages, _groups, [.. SelectedRows.Select(r => r.Name)]));
     }
 
     private async Task RunImportAsync(ImportViewModel import)
@@ -284,6 +311,11 @@ public sealed class PackagesViewModel : ObservableObject
 
     private async Task DeleteAsync()
     {
+        if (SelectedRows.Count > 1)
+        {
+            await DeleteSeveralAsync(SelectedRows).ConfigureAwait(true);
+            return;
+        }
         if (_selected is GroupRow)
         {
             await DeleteGroupAsync().ConfigureAwait(true);
@@ -306,10 +338,39 @@ public sealed class PackagesViewModel : ObservableObject
         }
     }
 
+    private async Task DeleteSeveralAsync(IReadOnlyList<PackageListRow> rows)
+    {
+        var packages = rows.OfType<PackageRow>().Select(r => r.Name).ToList();
+        var groups = rows.OfType<GroupRow>().Select(r => r.Name).ToList();
+        var what = string.Join(" and ", new[]
+        {
+            packages.Count > 0 ? Format.Count(packages.Count, "package") + " (and their files)" : null,
+            groups.Count > 0 ? Format.Count(groups.Count, "group") : null,
+        }.Where(t => t is not null));
+        var names = string.Join(Environment.NewLine, rows.Take(15).Select(r => "  " + r.Name)) + (rows.Count > 15 ? $"{Environment.NewLine}  and {rows.Count - 15} more" : string.Empty);
+        if (!_session.Ui.Confirm($"Delete {what}?{Environment.NewLine}{Environment.NewLine}{names}{Environment.NewLine}{Environment.NewLine}This can't be undone. Deployment history is kept.", "Delete"))
+        {
+            return;
+        }
+        await _session.RunAsync($"Deleting {what}", async () =>
+        {
+            foreach (var g in groups)
+            {
+                await _session.Server.DeleteGroupAsync(g).ConfigureAwait(true);
+            }
+            foreach (var p in packages)
+            {
+                await _session.Server.DeletePackageAsync(p).ConfigureAwait(true);
+            }
+        }).ConfigureAwait(true);
+        await _session.RunAsync("Loading packages", LoadAsync).ConfigureAwait(true);
+    }
+
     private async Task EditGroupAsync(GroupView? group)
     {
-        // A new group starts with the selected package, if one is selected.
-        var start = group is null && _selected is PackageRow p ? new[] { p.Name } : null;
+        // A new group starts with the selected packages, if any are selected.
+        var chosen = SelectedRows.OfType<PackageRow>().Select(r => r.Name).ToArray();
+        var start = group is null && chosen.Length > 0 ? chosen : null;
         var editor = new GroupEditorViewModel(_session, [.. _packages.Select(x => x.Name)], group, start);
         if (_session.Ui.ShowDialog(editor) && editor.Saved is { } saved)
         {
@@ -426,8 +487,10 @@ public sealed class PackagesViewModel : ObservableObject
 }
 
 /// <summary>A row on the Packages screen: a package or a group.</summary>
-public abstract class PackageListRow
+public abstract class PackageListRow : ISelectable
 {
+    public bool IsSelected { get; set; }
+
     public abstract string Name { get; }
 
     public abstract bool IsGroup { get; }

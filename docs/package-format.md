@@ -83,7 +83,7 @@ Packages imported from the package library also carry `Source: 'winget'`, `WinGe
 
 ## Importing from PDQ Deploy
 
-**From PDQ** on the Packages screen brings packages across from PDQ Deploy. If PDQ Deploy is installed on the same computer as the console, **Read from PDQ Deploy** asks it for every package (with its `PDQDeploy ExportPackages` command). Otherwise, select packages or folders in PDQ Deploy, use **File > Export**, and choose the `.xml` files. Folders become package groups.
+**From PDQ** on the Packages screen brings packages across from PDQ Deploy. If PDQ Deploy is installed on the same computer as the console, **Read from PDQ Deploy** reads every package straight from PDQ Deploy's database (`C:\ProgramData\Admin Arsenal\PDQ Deploy\Database.db`). That works with any edition, free or Enterprise, and PDQ Deploy can stay open. If Windows only lets administrators read the database, the console asks once (a Windows administrator prompt) to make a copy. Otherwise, select packages or folders in PDQ Deploy, use **File > Export**, and choose the `.xml` files. Folders become package groups.
 
 | PDQ Deploy | OpenDeploy |
 |---|---|

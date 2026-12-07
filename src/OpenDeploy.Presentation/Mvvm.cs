@@ -115,3 +115,12 @@ public sealed class AsyncCommand(Func<Task> execute, Func<bool>? canExecute = nu
         }
     }
 }
+
+/// <summary>
+/// An item in a list where several can be selected (Ctrl+click, Shift+click). The window keeps
+/// IsSelected up to date as the selection changes.
+/// </summary>
+public interface ISelectable
+{
+    bool IsSelected { get; set; }
+}

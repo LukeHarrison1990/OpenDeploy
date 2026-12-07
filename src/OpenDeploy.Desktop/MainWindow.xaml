@@ -1,6 +1,7 @@
 <Window x:Class="OpenDeploy.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:OpenDeploy.Desktop"
         Title="OpenDeploy Console" Width="1280" Height="800" MinWidth="960" MinHeight="560"
         WindowStartupLocation="CenterScreen" Style="{StaticResource AppWindow}">
     <Window.InputBindings>
@@ -162,10 +163,11 @@
                     </StackPanel>
                     <StackPanel>
                         <TextBlock Text="Packages" Style="{StaticResource H1}"/>
-                        <TextBlock Text="Double-click a package or group to open it. Groups deploy several packages together, in order." Style="{StaticResource MutedText}"/>
+                        <TextBlock Text="Double-click a package or group to open it. Ctrl+click or Shift+click to select several and deploy them together, in order." Style="{StaticResource MutedText}"/>
                     </StackPanel>
                 </DockPanel>
-                <DataGrid Grid.Row="1" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
+                <DataGrid Grid.Row="1" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}"
+                          SelectionMode="Extended" local:SelectionSync.Enabled="True">
                     <DataGrid.RowStyle>
                         <Style TargetType="DataGridRow">
                             <EventSetter Event="MouseDoubleClick" Handler="PackageRow_DoubleClick"/>
@@ -351,6 +353,8 @@
                 </Grid.RowDefinitions>
                 <DockPanel Margin="0,0,0,10">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Redeploy to selected" Command="{Binding RedeploySelectedCommand}"
+                                ToolTip="Deploy the same packages again to the computers selected below (Ctrl+click or Shift+click to select several)"/>
                         <Button Content="{Binding RedeployText}" Command="{Binding RedeployCommand}"/>
                         <Button Content="Cancel deployment" Command="{Binding CancelCommand}" Margin="0"/>
                     </StackPanel>
@@ -384,7 +388,16 @@
                     </Grid.ColumnDefinitions>
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Top" Text="{Binding TargetsTitle}" Style="{StaticResource H2}" TextTrimming="CharacterEllipsis"/>
-                        <DataGrid ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}">
+                        <DataGrid ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}"
+                                  SelectionMode="Extended" local:SelectionSync.Enabled="True">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Redeploy to the selected computers..." FontWeight="SemiBold"
+                                              Command="{Binding PlacementTarget.DataContext.RedeploySelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                    <MenuItem Header="Copy computer names"
+                                              Command="{Binding PlacementTarget.DataContext.CopyNamesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Computer" Binding="{Binding Computer}" Width="2*"/>
                                 <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="100" ElementStyle="{StaticResource StatusText}"/>

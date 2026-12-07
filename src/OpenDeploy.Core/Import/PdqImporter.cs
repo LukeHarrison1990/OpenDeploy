@@ -319,6 +319,45 @@ public static partial class PdqImporter
                         check.Add($"{where}: had a PDQ Inventory collection condition ({Text(c, "InventoryCollectionName") ?? mode}), which was left out.");
                     }
                     break;
+                case "File" when IsUnused(Text(c, "FileConditionMode")):
+                case "Registry" when IsUnused(Text(c, "ConditionMode")):
+                case "PowerShellVersion" when Text(c, "Version") is null or "All":
+                    // PDQ keeps a switched-off condition of every kind on every step: nothing to bring across.
+                    break;
+                case "Registry":
+                    var hive = (Text(c, "Hive") ?? "HKEY_LOCAL_MACHINE") switch
+                    {
+                        "HKEY_LOCAL_MACHINE" => "HKLM",
+                        "HKEY_CURRENT_USER" => "HKCU",
+                        "HKEY_USERS" => "HKU",
+                        "HKEY_CLASSES_ROOT" => "HKCR",
+                        var other => other,
+                    };
+                    var registryMode = Text(c, "ConditionMode") ?? string.Empty;
+                    var registry = new Condition
+                    {
+                        Type = ConditionTypes.Registry,
+                        Path = $"{hive}\\{Text(c, "Key")}".TrimEnd('\\'),
+                        ValueName = Text(c, "ValueName"),
+                    };
+                    if (registryMode.Contains("Not", StringComparison.OrdinalIgnoreCase))
+                    {
+                        registry.State = "NotExists";
+                    }
+                    else if (registryMode.Contains("Exist", StringComparison.OrdinalIgnoreCase))
+                    {
+                        registry.State = "Exists";
+                    }
+                    else
+                    {
+                        registry.State = "Exists";
+                        check.Add($"{where}: a registry condition compared {registry.Path}\\{registry.ValueName} ({registryMode}); it now only checks it exists. Set the comparison on the condition.");
+                    }
+                    result.Add(registry);
+                    break;
+                case "PowerShellVersion":
+                    check.Add($"{where}: a condition on the PowerShell version ({Text(c, "Version")}) was left out.");
+                    break;
                 case "File":
                     var dir = Text(c, "Directory");
                     var file = Text(c, "Filename");
@@ -341,6 +380,8 @@ public static partial class PdqImporter
         }
         return result;
     }
+
+    private static bool IsUnused(string? mode) => mode is null || mode.Equals("None", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Takes out switches that every MSI gets here anyway: /q (any form), /quiet, /passive, /norestart.</summary>
     public static string? CleanMsiParameters(string? parameters)
@@ -424,8 +465,14 @@ public static partial class PdqImporter
         return string.IsNullOrWhiteSpace(value) || value == "null" ? null : value.Trim();
     }
 
-    private static bool? Bool(XElement parent, string name) =>
-        Text(parent, name) is { } v && bool.TryParse(v, out var b) ? b : null;
+    /// <summary>true/false in export files; 1/0 in PDQ's database.</summary>
+    private static bool? Bool(XElement parent, string name) => Text(parent, name) switch
+    {
+        "1" => true,
+        "0" => false,
+        { } v when bool.TryParse(v, out var b) => b,
+        _ => null,
+    };
 
     private static int? Int(XElement parent, string name) =>
         Text(parent, name) is { } v && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;

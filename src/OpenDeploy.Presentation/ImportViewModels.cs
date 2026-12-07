@@ -231,7 +231,7 @@ public sealed class PdqImportViewModel : ImportViewModel
     public bool CanUsePdq => Session.PdqDeploy?.IsInstalled == true;
 
     public override string IntroText => CanUsePdq
-        ? "PDQ Deploy is installed on this computer, so OpenDeploy can ask it for all its packages. Or choose files exported from PDQ Deploy (File > Export)."
+        ? "PDQ Deploy is installed on this computer, so OpenDeploy can read all its packages straight from it (any edition). Or choose files exported from PDQ Deploy (File > Export)."
         : "Choose packages or folders exported from PDQ Deploy: in PDQ Deploy, select them and use File > Export. Folders become package groups.";
 
     public override string GroupsLabel => "Make a package group from each PDQ folder";

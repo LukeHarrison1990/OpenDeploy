@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using OpenDeploy.Presentation;
 
 namespace OpenDeploy.Desktop;
@@ -14,6 +16,38 @@ public partial class DirectoryWindow : Window
     }
 
     private DirectoryPickerViewModel? Model => DataContext as DirectoryPickerViewModel;
+
+    // Ctrl+click and Shift+click select several items in the tree (WPF's tree only selects one).
+    private void Tree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (Model is not { } model || e.ClickCount > 1)
+        {
+            return;
+        }
+        // The item clicked, unless it was its expand arrow.
+        for (var element = e.OriginalSource as DependencyObject; element is not null && element != sender; element = Parent(element))
+        {
+            if (element is ToggleButton)
+            {
+                return;
+            }
+            if (element is TreeViewItem { DataContext: DirectoryNode node })
+            {
+                var control = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+                var shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+                model.Click(node, control, shift);
+                if (control || shift)
+                {
+                    // Leave the tree's own selection (and focus, which would select) where it is: the marks show what's selected.
+                    e.Handled = true;
+                }
+                return;
+            }
+        }
+    }
+
+    private static DependencyObject? Parent(DependencyObject element) =>
+        element is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
 
     // Double-click adds from the left...
     private void TreeItem_DoubleClick(object sender, MouseButtonEventArgs e)

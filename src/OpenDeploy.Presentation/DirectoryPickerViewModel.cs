@@ -17,12 +17,12 @@ public sealed class DirectoryPickerViewModel : DialogViewModel
     private string? _searchedFor;
     private bool _includeDisabled;
     private string _filter = string.Empty;
-    private string _message = "Open the domain on the left, pick a computer, OU or group, then click Add.";
+    private string _message = "Open the domain on the left, pick computers, OUs or groups (Ctrl+click or Shift+click for several), then click Add.";
 
     public DirectoryPickerViewModel(Session session)
     {
         _session = session;
-        AddCommand = new AsyncCommand(() => AddAsync(Current), () => Current is { IsPlaceholder: false });
+        AddCommand = new AsyncCommand(() => AddAsync(ToAdd), () => ToAdd.Count > 0);
         SearchCommand = new AsyncCommand(SearchAsync, () => _searchText.Trim().Length >= 2);
         ClearSearchCommand = new Command(() => SearchText = string.Empty, () => IsSearching);
         AddFilterCommand = new AsyncCommand(AddFilterAsync, () => _filter.Trim().Length > 0);
@@ -43,8 +43,105 @@ public sealed class DirectoryPickerViewModel : DialogViewModel
     /// <summary>The computer names chosen, for the Deploy dialog.</summary>
     public IReadOnlyList<string> Results => [.. Chosen.Select(c => c.Name)];
 
-    /// <summary>What Add would add: the selected search result, or the selected tree item.</summary>
+    /// <summary>The item last clicked: the current search result, or the current tree item.</summary>
     public DirectoryNode? Current => IsSearching ? _selectedResult : _current;
+
+    /// <summary>
+    /// What Add adds: every item selected (Ctrl+click and Shift+click select several) in the
+    /// search results or the tree, or the current one.
+    /// </summary>
+    public IReadOnlyList<DirectoryNode> ToAdd
+    {
+        get
+        {
+            var marked = (IsSearching ? SearchResults : AllNodes(Roots)).Where(n => n.IsMarked && !n.IsPlaceholder).ToList();
+            return marked.Count > 0 ? marked : Current is { IsPlaceholder: false } current ? [current] : [];
+        }
+    }
+
+    /// <summary>
+    /// A click in the tree. A plain click selects just that item; Ctrl+click adds or removes one;
+    /// Shift+click selects everything from the last item clicked to this one (adding to the
+    /// selection with Ctrl too).
+    /// </summary>
+    public void Click(DirectoryNode node, bool control, bool shift)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (node.IsPlaceholder)
+        {
+            return;
+        }
+        if (shift)
+        {
+            var visible = VisibleNodes(Roots).ToList();
+            var from = _anchor is null ? -1 : visible.IndexOf(_anchor);
+            var to = visible.IndexOf(node);
+            if (from < 0)
+            {
+                from = to;
+            }
+            if (!control)
+            {
+                Unmark();
+            }
+            for (var i = Math.Min(from, to); i <= Math.Max(from, to); i++)
+            {
+                visible[i].IsMarked = true;
+            }
+        }
+        else if (control)
+        {
+            node.IsMarked = !node.IsMarked;
+            _anchor = node;
+        }
+        else
+        {
+            Unmark();
+            node.IsMarked = true;
+            _anchor = node;
+        }
+        _current = node;
+        OnPropertyChanged(nameof(Current));
+    }
+
+    private DirectoryNode? _anchor;
+
+    private void Unmark()
+    {
+        foreach (var n in AllNodes(Roots).Where(n => n.IsMarked))
+        {
+            n.IsMarked = false;
+        }
+    }
+
+    /// <summary>Every item loaded so far, in tree order.</summary>
+    private static IEnumerable<DirectoryNode> AllNodes(IEnumerable<DirectoryNode> nodes)
+    {
+        foreach (var n in nodes)
+        {
+            yield return n;
+            foreach (var c in AllNodes(n.Children))
+            {
+                yield return c;
+            }
+        }
+    }
+
+    /// <summary>The items showing in the tree (inside open branches), top to bottom.</summary>
+    private static IEnumerable<DirectoryNode> VisibleNodes(IEnumerable<DirectoryNode> nodes)
+    {
+        foreach (var n in nodes.Where(n => !n.IsPlaceholder))
+        {
+            yield return n;
+            if (n.IsExpanded)
+            {
+                foreach (var c in VisibleNodes(n.Children))
+                {
+                    yield return c;
+                }
+            }
+        }
+    }
 
     public DirectoryNode? SelectedResult
     {
@@ -117,8 +214,15 @@ public sealed class DirectoryPickerViewModel : DialogViewModel
     /// <summary>Waits for the first level of the tree (tests use this).</summary>
     public Task Loaded { get; private set; } = Task.CompletedTask;
 
+    /// <summary>The tree's own selection moved (a click, or the arrow keys).</summary>
     internal void Selected(DirectoryNode node)
     {
+        if (!node.IsMarked)
+        {
+            Unmark();
+            node.IsMarked = true;
+            _anchor = node;
+        }
         _current = node;
         OnPropertyChanged(nameof(Current));
     }
@@ -165,6 +269,10 @@ public sealed class DirectoryPickerViewModel : DialogViewModel
             SearchResults.Add(new DirectoryNode(this, f));
         }
         SelectedResult = SearchResults.FirstOrDefault();
+        if (SelectedResult is not null)
+        {
+            SelectedResult.IsMarked = true;
+        }
         Message = found.Count == 0 ? $"Nothing in the domain is called anything like '{text}'."
             : found.Count >= 200 ? "Showing the first 200 matches. Type more to narrow it down."
             : $"{Format.Count(found.Count, "match")} for '{text}'.";
@@ -172,25 +280,32 @@ public sealed class DirectoryPickerViewModel : DialogViewModel
         OnPropertyChanged(nameof(Current));
     }
 
-    private async Task AddAsync(DirectoryNode? node)
+    private async Task AddAsync(IReadOnlyList<DirectoryNode> nodes)
     {
-        if (node is null || node.IsPlaceholder)
+        nodes = [.. nodes.Where(n => !n.IsPlaceholder)];
+        if (nodes.Count == 0)
         {
             return;
         }
-        var item = node.Item;
-        if (item.Kind == "Domain" &&
-            !_session.Ui.Confirm($"Add every {(_includeDisabled ? string.Empty : "enabled ")}computer in {item.Name}?", Title))
+        if (nodes.FirstOrDefault(n => n.Item.Kind == "Domain") is { } domain &&
+            !_session.Ui.Confirm($"Add every {(_includeDisabled ? string.Empty : "enabled ")}computer in {domain.Item.Name}?", Title))
         {
             return;
         }
         var names = await Fetch(() => _session.Server.GetDirectoryComputersAsync(
-            new DirectoryComputersRequest([new DirectoryRef(item.DistinguishedName, item.Kind)], _includeDisabled))).ConfigureAwait(true);
+            new DirectoryComputersRequest([.. nodes.Select(n => new DirectoryRef(n.Item.DistinguishedName, n.Item.Kind))], _includeDisabled))).ConfigureAwait(true);
         if (names is null)
         {
             return;
         }
         var added = AddNames(names);
+        if (nodes.Count > 1)
+        {
+            Message = names.Count == 0 ? $"There are no {(_includeDisabled ? string.Empty : "enabled ")}computers in those {nodes.Count} items."
+                : $"Added {Format.Count(added, "computer")} from {nodes.Count} items" + (added < names.Count ? $" ({names.Count - added} already in the list)." : ".");
+            return;
+        }
+        var item = nodes[0].Item;
         Message = item.Kind == "Computer"
             ? added == 0 ? $"{item.Name} is already in the list." : $"Added {item.Name}."
             : names.Count == 0 ? $"There are no {(_includeDisabled ? string.Empty : "enabled ")}computers in {item.Name}."
@@ -244,8 +359,24 @@ public sealed class DirectoryPickerViewModel : DialogViewModel
 }
 
 /// <summary>A domain, OU, container, group or computer in the tree or the search results.</summary>
-public sealed class DirectoryNode : ObservableObject
+public sealed class DirectoryNode : ObservableObject, ISelectable
 {
+    private bool _isMarked;
+
+    /// <summary>Selected for adding (one of several, with Ctrl+click or Shift+click).</summary>
+    public bool IsMarked
+    {
+        get => _isMarked;
+        set => Set(ref _isMarked, value);
+    }
+
+    /// <summary>In the search results list, its selection is the same as being marked.</summary>
+    bool ISelectable.IsSelected
+    {
+        get => IsMarked;
+        set => IsMarked = value;
+    }
+
     private readonly DirectoryPickerViewModel? _picker;
     private bool _isExpanded;
     private bool _isSelected;

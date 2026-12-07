@@ -29,6 +29,9 @@ public interface IUserInterface
 
     /// <summary>Opens a folder in Explorer or a web page in the browser.</summary>
     void Open(string pathOrUrl);
+
+    /// <summary>Puts text on the clipboard.</summary>
+    void CopyText(string text);
 }
 
 /// <summary>Base for the view models of dialog windows.</summary>

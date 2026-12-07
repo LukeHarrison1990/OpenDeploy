@@ -364,6 +364,10 @@ internal sealed class FakeUi : IUserInterface
 {
     public List<(string Text, MessageKind Kind)> Messages { get; } = [];
 
+    public string? Copied { get; private set; }
+
+    public void CopyText(string text) => Copied = text;
+
     public List<string> Questions { get; } = [];
 
     public bool Answer { get; set; } = true;

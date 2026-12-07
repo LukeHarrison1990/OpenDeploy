@@ -27,6 +27,24 @@ public sealed class DeploymentsViewModel : ObservableObject
         _deploy = deploy;
         CancelCommand = new AsyncCommand(CancelAsync, () => _selected is { IsRunning: true } && _session.IsConnected);
         RedeployCommand = new AsyncCommand(RedeployAsync, () => RetryTargets.Count > 0 && _session.IsConnected);
+        RedeploySelectedCommand = new AsyncCommand(() => Redeploy(SelectedComputers), () => _selected is not null && SelectedComputers.Count > 0 && _session.IsConnected);
+        CopyNamesCommand = new Command(() => _session.Ui.CopyText(string.Join(Environment.NewLine, SelectedComputers)), () => SelectedComputers.Count > 0);
+    }
+
+    /// <summary>Deploys the same packages again to the selected computers (Ctrl+click and Shift+click select several).</summary>
+    public AsyncCommand RedeploySelectedCommand { get; }
+
+    /// <summary>Copies the selected computers' names, one per line.</summary>
+    public Command CopyNamesCommand { get; }
+
+    /// <summary>The computers selected in the results, in the list's order (or the current one).</summary>
+    public IReadOnlyList<string> SelectedComputers
+    {
+        get
+        {
+            var rows = Targets.Where(t => t.IsSelected).Select(t => t.Computer).ToList();
+            return rows.Count > 0 ? rows : _selectedTarget is null ? [] : [_selectedTarget.Computer];
+        }
     }
 
     public ObservableCollection<DeploymentRow> Items { get; } = [];
@@ -254,9 +272,11 @@ public sealed class DeploymentsViewModel : ObservableObject
         }
     }
 
-    private Task RedeployAsync() => _deploy(_selected is null ? null : _selected.Packages.Count > 1
+    private Task RedeployAsync() => Redeploy(RetryTargets);
+
+    private Task Redeploy(IReadOnlyList<string> computers) => _deploy(_selected is null ? null : _selected.Packages.Count > 1
         ? new DeploySelection(_selected.Packages, _selected.Package) // may be a group's name
-        : new DeploySelection([_selected.Packages[0]]), RetryTargets);
+        : new DeploySelection([_selected.Packages[0]]), computers);
 }
 
 /// <summary>A deployment in the list.</summary>
@@ -309,9 +329,11 @@ public sealed class DeploymentRow(DeploymentSummary summary) : ObservableObject
 }
 
 /// <summary>A computer in a deployment.</summary>
-public sealed class TargetRow(TargetView view) : ObservableObject
+public sealed class TargetRow(TargetView view) : ObservableObject, ISelectable
 {
     public TargetView View { get; private set; } = view;
+
+    public bool IsSelected { get; set; }
 
     public string Computer => View.Computer;
 
@@ -328,7 +350,11 @@ public sealed class TargetRow(TargetView view) : ObservableObject
         if (!Same(view, View))
         {
             View = view;
-            OnPropertyChanged(null);
+            // Named one by one, so a list sorted by any of them re-sorts as results come in.
+            OnPropertyChanged(nameof(Status));
+            OnPropertyChanged(nameof(RebootText));
+            OnPropertyChanged(nameof(DurationText));
+            OnPropertyChanged(nameof(Detail));
         }
     }
 

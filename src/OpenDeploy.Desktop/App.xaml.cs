@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -16,6 +17,22 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Run as an administrator only to copy PDQ Deploy's database for the console that started it.
+        if (e.Args.Length == 2 && e.Args[0] == PdqDeployLocal.CopySwitch)
+        {
+            var code = 0;
+            try
+            {
+                PdqDeployLocal.CopyDatabase(e.Args[1]);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                code = 1;
+            }
+            Shutdown(code);
+            return;
+        }
 
         // Buttons re-check whether they're enabled the WPF way (batched, held weakly).
         CommandRequery.Subscribe = h => CommandManager.RequerySuggested += h;

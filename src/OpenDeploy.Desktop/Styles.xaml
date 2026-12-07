@@ -232,6 +232,8 @@
         <Setter Property="CanUserDeleteRows" Value="False"/>
         <Setter Property="SelectionMode" Value="Single"/>
         <Setter Property="SelectionUnit" Value="FullRow"/>
+        <!-- Sorted lists stay sorted as rows change (e.g. deployment results by status). -->
+        <Setter Property="local:LiveSorting.Enabled" Value="True"/>
         <Setter Property="HeadersVisibility" Value="Column"/>
         <Setter Property="GridLinesVisibility" Value="Horizontal"/>
         <Setter Property="HorizontalGridLinesBrush" Value="#EDF1F4"/>
