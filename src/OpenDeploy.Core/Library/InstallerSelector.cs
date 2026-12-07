@@ -5,7 +5,8 @@ namespace OpenDeploy.Core.Library;
 /// <summary>
 /// Picks the installer best suited to silent, machine-wide deployment as SYSTEM:
 /// the wanted architecture (falling back to neutral, then x86 for x64), MSI or
-/// EXE by preference, the wanted locale, and never a per-user installer.
+/// EXE by preference, the wanted locale, and never a per-user installer. An installer inside
+/// a ZIP counts as the installer it contains; a portable app is used only when nothing better is offered.
 /// </summary>
 public static class InstallerSelector
 {
@@ -13,10 +14,10 @@ public static class InstallerSelector
     [
         "InstallerType", "Scope", "InstallerSwitches", "InstallerSuccessCodes", "ExpectedReturnCodes",
         "ProductCode", "AppsAndFeaturesEntries", "Platform", "MinimumOSVersion", "InstallerLocale",
-        "NestedInstallerType", "InstallModes",
+        "NestedInstallerType", "NestedInstallerFiles", "InstallModes",
     ];
 
-    private static readonly string[] Supported = ["msi", "wix", "burn", "nullsoft", "inno", "exe"];
+    private static readonly string[] Supported = ["msi", "wix", "burn", "nullsoft", "inno", "exe", "portable"];
 
     public static IReadOnlyList<WinGetInstaller> Merge(YamlMap manifest)
     {
@@ -66,15 +67,18 @@ public static class InstallerSelector
         foreach (var i in Merge(manifest))
         {
             if (!archRank.TryGetValue(i.Architecture, out var a)) continue;
-            if (i.Scope == "user") continue;                                  // runs as SYSTEM: machine-wide only
+            if (i.Scope == "user" && !i.IsPortable) continue;                 // runs as SYSTEM: machine-wide only (a portable app is just files)
             if (i.Platforms.Count > 0 && !i.Platforms.Contains("Windows.Desktop", StringComparer.OrdinalIgnoreCase)) continue;
-            if (!Supported.Contains(i.InstallerType)) continue;               // zip, msix, portable: not yet
-            if (i.InstallerType == "exe" && string.IsNullOrWhiteSpace(i.SilentSwitch)) continue; // can't run silently
+            if (!Supported.Contains(i.EffectiveType)) continue;               // msix, appx: not yet
+            if (i.IsZip && (i.NestedFiles.Count == 0 || (!i.IsPortable && i.NestedFiles.Count != 1))) continue; // which file to run?
+            if (i.EffectiveType == "exe" && string.IsNullOrWhiteSpace(i.SilentSwitch)) continue; // can't run silently
             if (string.IsNullOrWhiteSpace(i.Url)) continue;
 
-            var typeRank = preferMsi
-                ? (i.IsMsi ? 0 : i.InstallerType is "nullsoft" or "inno" or "burn" ? 1 : 2)
-                : (i.IsMsi ? 1 : 0);
+            // A real installer beats a portable copy of the same app.
+            var typeRank = i.IsPortable ? 3
+                : preferMsi
+                    ? (i.IsMsi ? 0 : i.EffectiveType is "nullsoft" or "inno" or "burn" ? 1 : 2)
+                    : (i.IsMsi ? 1 : 0);
             var loc = i.Locale;
             var locRank = string.Equals(loc, prefs.Locale, StringComparison.OrdinalIgnoreCase) ? 0
                 : string.IsNullOrEmpty(loc) ? 1
@@ -89,7 +93,7 @@ public static class InstallerSelector
             }
         }
         return best ?? throw new NoSuitableInstallerException(
-            $"No installer suitable for silent, machine-wide deployment on {prefs.Architecture}. It needs an MSI, or an EXE with known silent switches; " +
-            "per-user, MSIX and ZIP installers aren't supported yet.");
+            $"No installer suitable for silent, machine-wide deployment on {prefs.Architecture}. It needs an MSI, an EXE with known silent switches, " +
+            "or a portable app; per-user and MSIX installers aren't supported yet.");
     }
 }

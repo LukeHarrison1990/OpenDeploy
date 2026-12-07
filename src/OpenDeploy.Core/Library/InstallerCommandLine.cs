@@ -11,7 +11,7 @@ public static class InstallerCommandLine
     {
         var silent = installer.SilentSwitch;
         var custom = installer.CustomSwitch ?? string.Empty;
-        var args = installer.InstallerType switch
+        var args = installer.EffectiveType switch
         {
             "msi" or "wix" => string.Empty,
             "nullsoft" => silent ?? "/S",

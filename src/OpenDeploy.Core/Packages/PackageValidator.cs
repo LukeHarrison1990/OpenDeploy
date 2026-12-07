@@ -43,7 +43,7 @@ public sealed class PackageValidator(PackageRepository repository)
                             issues.Add($"{where}: can't find {s.File}. Check it exists and that the OpenDeploy Server's account can read it.");
                         }
                     }
-                    else if (!File.Exists(Path.Combine(package.FilesPath, s.File)))
+                    else if (!File.Exists(Path.Combine(package.FilesPath, s.File.Replace('\\', Path.DirectorySeparatorChar))))
                     {
                         issues.Add($"{where}: the file '{s.File}' isn't in the package's files folder.");
                     }

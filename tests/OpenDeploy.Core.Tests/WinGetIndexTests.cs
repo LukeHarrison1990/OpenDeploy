@@ -320,7 +320,7 @@ public sealed class WinGetIndexTests : IDisposable
     {
         using var web = new FakeWinGet(_dir.Combine("winget"));
         web.AddPackage("Contoso.Tool", "1.10.0", "nullsoft", Encoding.UTF8.GetBytes("new"));
-        web.AddPackage("Contoso.Zipped", "2.0", "zip", Encoding.UTF8.GetBytes("zip"));
+        web.AddPackage("Contoso.Store", "2.0", "msix", Encoding.UTF8.GetBytes("msix"));
         using var http = new HttpClient(web);
         var library = new PackageLibrary(new PackageRepository(_dir.Combine("Packages")), new WinGetClient(http));
 
@@ -329,9 +329,9 @@ public sealed class WinGetIndexTests : IDisposable
         Assert.Equal("NSIS (EXE) for x64, installed silently for all users", tool.Installer);
         Assert.Null(tool.Problem);
 
-        var zipped = await library.InspectAsync("Contoso.Zipped", new InstallerPreferences());
-        Assert.Null(zipped.Installer);
-        Assert.Contains("ZIP installers aren't supported yet", zipped.Problem, StringComparison.Ordinal);
+        var store = await library.InspectAsync("Contoso.Store", new InstallerPreferences());
+        Assert.Null(store.Installer);
+        Assert.Contains("MSIX installers aren't supported yet", store.Problem, StringComparison.Ordinal);
         Assert.DoesNotContain(web.Requests, u => u.Host == "downloads.example.com");
     }
 }

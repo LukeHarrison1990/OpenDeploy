@@ -180,7 +180,7 @@ public sealed class JobAgent(ITargetSystem system, IProcessRunner processes, Tim
         {
             case "Install":
             {
-                var file = Path.Combine(filesRoot, step.File ?? string.Empty);
+                var file = Path.Combine(filesRoot, (step.File ?? string.Empty).Replace('\\', Path.DirectorySeparatorChar));
                 if (!File.Exists(file))
                 {
                     throw new FileNotFoundException($"The installer '{step.File}' isn't in the package files on this computer.");

@@ -44,7 +44,23 @@ public sealed class WinGetInstaller(YamlMap fields)
     public string? DisplayName => Fields.GetMaps("AppsAndFeaturesEntries").Select(m => m.GetString("DisplayName")).FirstOrDefault(n => n is not null);
     public string? DisplayVersion => Fields.GetMaps("AppsAndFeaturesEntries").Select(m => m.GetString("DisplayVersion")).FirstOrDefault(n => n is not null);
 
-    public bool IsMsi => InstallerType is "msi" or "wix";
+    /// <summary>For a ZIP: what's inside it (an installer type, or "portable").</summary>
+    public string NestedInstallerType => (Fields.GetString("NestedInstallerType") ?? string.Empty).ToLowerInvariant();
+
+    /// <summary>For a ZIP: the files inside it to run, relative to the ZIP's root ("folder/setup.exe").</summary>
+    public IReadOnlyList<string> NestedFiles => Fields.GetMaps("NestedInstallerFiles")
+        .Select(m => m.GetString("RelativeFilePath")).Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!).ToList();
+
+    /// <summary>The installer is a ZIP file, with the real installer or the app itself inside.</summary>
+    public bool IsZip => InstallerType == "zip";
+
+    /// <summary>The kind of installer that actually runs: the one inside a ZIP, or the installer itself.</summary>
+    public string EffectiveType => IsZip ? NestedInstallerType : InstallerType;
+
+    /// <summary>A portable app: no installer, just files to put somewhere and run.</summary>
+    public bool IsPortable => EffectiveType == "portable";
+
+    public bool IsMsi => EffectiveType is "msi" or "wix";
 }
 
 /// <summary>What importing a package would give: its details, and the installer it would use or why it can't be deployed.</summary>

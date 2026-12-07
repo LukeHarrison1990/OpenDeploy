@@ -358,10 +358,18 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
         <h3>Updating library packages</h3>
         <p>Choose <span class="ui">Check for updates</span> to see which library packages have a newer version. Tick the ones you want and choose <span class="ui">Update ticked</span>, or <span class="ui">Update all</span>. An update replaces the parts the library made and keeps the steps and conditions you added.</p>
 
+        <h3 id="portable">ZIP files and portable apps</h3>
+        <p>Some packages come as a ZIP file. If there's an installer inside, OpenDeploy unpacks it into the package and runs that installer, the same as any other.</p>
+        <p>Others are <strong>portable apps</strong>: a program, or a ZIP of files, that you just put somewhere and run, with no installer. For these, the package's step copies the app into <code>C:\Program Files\&lt;publisher&gt;\&lt;name&gt;</code>, adds a Start menu shortcut for everyone, and registers it in Programs and Features. That means:</p>
+        <ul>
+          <li><span class="ui">Skip if up to date</span> works on it, and updates replace the old copy (closing the app first if it's running);</li>
+          <li>it can be removed from Programs and Features, or with an Uninstall step, which closes it and removes its folder, shortcuts and entry.</li>
+        </ul>
+        <p>When a package offers both a real installer and a portable copy, the installer is used.</p>
+
         <h3>What the library can't do yet</h3>
         <ul>
           <li>Apps only published as MSIX or AppX, such as the new Microsoft Teams.</li>
-          <li>Installers inside ZIP files.</li>
           <li>Apps that only install for one user, such as Slack.</li>
         </ul>
         <p>For these, download the installer yourself and use <span class="ui">From installer</span>.</p>

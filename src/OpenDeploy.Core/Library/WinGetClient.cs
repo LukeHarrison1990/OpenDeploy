@@ -193,7 +193,7 @@ public sealed class WinGetClient
     {
         var uri = new Uri(installer.Url ?? "https://localhost/installer");
         var name = FileNames.Safe(Uri.UnescapeDataString(uri.Segments[^1]).Trim('/'));
-        var wanted = installer.IsMsi ? ".msi" : ".exe";
+        var wanted = installer.IsZip ? ".zip" : installer.IsMsi ? ".msi" : ".exe";
         return Path.GetExtension(name).Equals(wanted, StringComparison.OrdinalIgnoreCase) ? name : name + wanted;
     }
 }

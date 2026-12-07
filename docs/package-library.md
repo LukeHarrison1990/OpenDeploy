@@ -20,16 +20,27 @@ For a WinGet ID such as `Google.Chrome`:
 1. **Finds the version.** WinGet's index gives the latest version, and the ID's exact spelling (GitHub's paths are case-sensitive, so `google.chrome` works too). Without the index, it lists the package's version folders on GitHub and takes the newest that has an installer manifest. `--version` asks for a particular one.
 2. **Picks an installer** for silent, machine-wide deployment as SYSTEM (`InstallerSelector`):
    - the wanted architecture (`--arch`, x64 by default), falling back to architecture-neutral, then to x86 for x64;
-   - never a per-user installer;
-   - MSI first by default, or EXE with `--prefer exe`;
+   - never a per-user installer (a portable app is fine: it's just files);
+   - MSI first by default, or EXE with `--prefer exe`; an installer inside a ZIP counts as the installer it contains;
+   - a portable app only when nothing better is offered;
    - the wanted language (`--locale`, en-US by default) where installers differ by language;
    - an EXE only if its silent switches are known.
 3. **Works out the command line** (`InstallerCommandLine`): the manifest's own silent switches, or the standard ones for NSIS (`/S`), Inno Setup (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-`, plus `/ALLUSERS` for machine-wide installs) and WiX Burn bundles (`/quiet /norestart`). Duplicate switches are dropped. Codes the manifest marks as "already installed" or "restart needed" count as success.
-4. **Downloads the installer** from the vendor and **refuses it if its SHA256 hash doesn't match** the manifest.
+4. **Downloads the installer** from the vendor and **refuses it if its SHA256 hash doesn't match** the manifest. A ZIP is then unpacked into the package's files (into `installer\` for an installer inside it, `app\` for a portable app), refusing any entry that would land outside that folder, and the ZIP itself is deleted. An import fails if the ZIP doesn't contain the files its manifest names.
 5. **Writes the package** with these conditions, all marked `Managed: true`:
    - the installer's architecture;
    - the minimum Windows version, if the manifest gives one;
    - unless `--no-version-check` is used, a check that skips computers that already have this version or newer. It matches the name in Programs and Features exactly, followed by a space, or followed by a dot. That covers names like "Mozilla Firefox (x64 en-US)" or "Python 3.13.17 (64-bit)" without matching "GitHub Desktop" for "Git".
+
+### Portable apps
+
+Some WinGet packages have no installer: the app is a program (or a ZIP of files) that you put somewhere and run, like Caffeine. WinGet calls these portable. For them, the managed step is a PowerShell step that installs the app as an installer would (`PortableApp`):
+
+- it closes the app if it's running from its folder, then copies the package's `app` folder to `C:\Program Files\<publisher>\<name>`, replacing any older copy;
+- it adds a Start menu shortcut for everyone to each program the manifest names;
+- it registers the app in Programs and Features (`HKLM\...\Uninstall\OpenDeploy_<WinGet ID>`) with its name, version, publisher and size, and an uninstall command that closes it and removes its folder, shortcuts and entry.
+
+So the version check, updates and Uninstall steps work on a portable app like on any other. WinGet's command-line aliases (typing `caffeine` at a prompt) aren't created.
 
 ## Updates
 
@@ -37,9 +48,9 @@ For a WinGet ID such as `Google.Chrome`:
 
 ## Not supported yet
 
-- MSIX/AppX-only apps (for example the new Microsoft Teams, and PowerShell 7 as WinGet packages it)
-- Installers wrapped in ZIP files (for example Paint.NET)
+- MSIX/AppX-only apps (for example the new Microsoft Teams)
 - Apps that only install per user (for example Slack)
+- ZIPs that don't say which file inside them to run
 
 ## GitHub limits
 

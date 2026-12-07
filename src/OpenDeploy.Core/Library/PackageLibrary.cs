@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text.RegularExpressions;
 using OpenDeploy.Core.Common;
 using OpenDeploy.Core.Packages;
@@ -61,11 +62,11 @@ public sealed partial class PackageLibrary(PackageRepository repository, WinGetC
         }
 
         var files = Path.Combine(dir, PackageRepository.FilesFolderName);
-        string fileName;
+        (string File, IReadOnlyList<string> Programs) fetched;
         try
         {
             progress?.Report($"Downloading {WinGetClient.FileNameFor(installer)}");
-            fileName = await client.DownloadInstallerAsync(installer, files, null, ct).ConfigureAwait(false);
+            fetched = await FetchAsync(installer, files, ct).ConfigureAwait(false);
         }
         catch
         {
@@ -73,7 +74,7 @@ public sealed partial class PackageLibrary(PackageRepository repository, WinGetC
             throw;
         }
 
-        var (conditions, step) = BuildManagedParts(meta, installer, fileName, options.VersionCheck);
+        var (conditions, step) = BuildManagedParts(meta, installer, fetched.File, options.VersionCheck, fetched.Programs);
         var package = new PackageDefinition
         {
             Name = name,
@@ -86,7 +87,7 @@ public sealed partial class PackageLibrary(PackageRepository repository, WinGetC
             PreferType = options.PreferType,
             Locale = options.Locale,
             VersionCheck = options.VersionCheck,
-            InstallerType = installer.InstallerType,
+            InstallerType = TypeText(installer),
             Updated = Today(),
             Options = new PackageOptions { TimeoutMinutes = 60, StepTimeoutMinutes = 45 },
             Conditions = conditions,
@@ -123,11 +124,10 @@ public sealed partial class PackageLibrary(PackageRepository repository, WinGetC
         var prefs = new InstallerPreferences(d.Architecture ?? "x64", d.PreferType ?? "msi", d.Locale ?? "en-US");
         var installer = InstallerSelector.Select(meta.InstallerManifest, prefs);
         progress?.Report($"Downloading {package.Name} {meta.Version}");
-        var fileName = await client.DownloadInstallerAsync(installer, package.FilesPath, null, ct).ConfigureAwait(false);
-        var (conditions, step) = BuildManagedParts(meta, installer, fileName, d.VersionCheck ?? true);
-
-        // Swap managed items in place; keep the user's own.
-        var oldFiles = d.Steps.Where(s => s.Managed && s.File is not null).Select(s => s.File!).ToList();
+        // What the old version left in the package's files: an installer, or a folder (from a ZIP, or a portable app).
+        var oldEntries = d.Steps.Where(s => s.Managed).Select(ManagedEntry).OfType<string>().ToList();
+        var (fileName, programs) = await FetchAsync(installer, package.FilesPath, ct).ConfigureAwait(false);
+        var (conditions, step) = BuildManagedParts(meta, installer, fileName, d.VersionCheck ?? true, programs);
         var steps = d.Steps.Select(s => s.Managed ? step : s).ToList();
         if (!d.Steps.Any(s => s.Managed))
         {
@@ -136,17 +136,80 @@ public sealed partial class PackageLibrary(PackageRepository repository, WinGetC
         d.Steps = steps;
         d.Conditions = d.Conditions.Where(c => !c.Managed).Concat(conditions).ToList();
         d.Version = meta.Version;
-        d.InstallerType = installer.InstallerType;
+        d.InstallerType = TypeText(installer);
         d.Updated = Today();
         PackageRepository.Save(package.Directory, d, Header);
 
-        foreach (var old in oldFiles.Where(f => !f.Equals(fileName, StringComparison.OrdinalIgnoreCase)))
+        var kept = ManagedEntry(step);
+        foreach (var old in oldEntries.Where(e => !e.Equals(kept, StringComparison.OrdinalIgnoreCase)))
         {
             var path = Path.Combine(package.FilesPath, old);
             if (File.Exists(path)) File.Delete(path);
+            else if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
         }
         return check;
     }
+
+    /// <summary>Where an installer inside a ZIP is unpacked to, in the package's files.</summary>
+    public const string ZipFolder = "installer";
+
+    /// <summary>
+    /// Downloads the installer into the package's files, checking its hash, and unpacks a ZIP.
+    /// Returns what the managed step uses (the installer's path within the files, or a portable
+    /// app's folder) and, for a portable app, the programs in it to make shortcuts to.
+    /// </summary>
+    private async Task<(string File, IReadOnlyList<string> Programs)> FetchAsync(WinGetInstaller installer, string files, CancellationToken ct)
+    {
+        var downloaded = await client.DownloadInstallerAsync(installer, files, null, ct).ConfigureAwait(false);
+        if (!installer.IsZip && !installer.IsPortable)
+        {
+            return (downloaded, []);
+        }
+
+        var download = Path.Combine(files, downloaded);
+        var folder = installer.IsPortable ? PortableApp.Folder : ZipFolder;
+        var target = Path.Combine(files, folder);
+        if (Directory.Exists(target))
+        {
+            Directory.Delete(target, recursive: true);
+        }
+        if (installer.IsZip)
+        {
+            try
+            {
+                // Refuses entries that would land outside the folder.
+                ZipFile.ExtractToDirectory(download, target);
+            }
+            finally
+            {
+                File.Delete(download);
+            }
+        }
+        else
+        {
+            Directory.CreateDirectory(target);
+            File.Move(download, Path.Combine(target, downloaded));
+        }
+
+        var inside = installer.IsZip
+            ? installer.NestedFiles.Select(f => f.Replace('/', '\\').TrimStart('\\')).ToList()
+            : [downloaded];
+        var missing = inside.FirstOrDefault(f => !File.Exists(Path.Combine(target, f.Replace('\\', Path.DirectorySeparatorChar))));
+        if (missing is not null)
+        {
+            throw new InvalidDataException($"The download doesn't contain {missing}, which its WinGet manifest says it does.");
+        }
+        return installer.IsPortable ? (folder, inside) : (folder + "\\" + inside[0], []);
+    }
+
+    /// <summary>The file or folder a managed step owns in the package's files, if any.</summary>
+    private static string? ManagedEntry(PackageStep step) =>
+        step.Type == StepTypes.Install && !string.IsNullOrEmpty(step.File) && !PackageFilePaths.IsExternal(step.File)
+            ? step.File.Split('\\', '/')[0]
+            : step.Type == StepTypes.PowerShell ? PortableApp.Folder : null;
+
+    private static string TypeText(WinGetInstaller installer) =>
+        installer.IsZip ? $"{installer.EffectiveType} (zip)" : installer.InstallerType;
 
     /// <summary>
     /// Reads a package's manifests. With the index, the latest version and the ID's exact spelling
@@ -189,7 +252,7 @@ public sealed partial class PackageLibrary(PackageRepository repository, WinGetC
         try
         {
             var installer = InstallerSelector.Select(meta.InstallerManifest, preferences);
-            var type = installer.InstallerType switch
+            var type = installer.EffectiveType switch
             {
                 "msi" or "wix" => "MSI",
                 "burn" => "WiX bundle (EXE)",
@@ -199,7 +262,9 @@ public sealed partial class PackageLibrary(PackageRepository repository, WinGetC
                 var t => t.ToUpperInvariant(),
             };
             var arch = string.IsNullOrEmpty(installer.Architecture) || installer.Architecture == "neutral" ? "any architecture" : installer.Architecture;
-            installerText = $"{type} for {arch}, installed silently for all users";
+            installerText = installer.IsPortable
+                ? $"a portable app{(installer.IsZip ? " (ZIP)" : string.Empty)} for {arch}, copied to Program Files with a Start menu shortcut for everyone"
+                : $"{type}{(installer.IsZip ? " inside a ZIP" : string.Empty)} for {arch}, installed silently for all users";
         }
         catch (NoSuitableInstallerException ex)
         {
@@ -213,8 +278,13 @@ public sealed partial class PackageLibrary(PackageRepository repository, WinGetC
     /// Windows version if the manifest has one, a "skip if already up to date"
     /// check, and the silent install step.
     /// </summary>
-    public static (List<Condition> Conditions, PackageStep Step) BuildManagedParts(WinGetPackage meta, WinGetInstaller installer, string fileName, bool versionCheck)
+    /// <param name="fileName">The installer, within the package's files; for a portable app, its folder.</param>
+    /// <param name="portablePrograms">For a portable app: the programs in its folder to make shortcuts to.</param>
+    public static (List<Condition> Conditions, PackageStep Step) BuildManagedParts(WinGetPackage meta, WinGetInstaller installer, string fileName, bool versionCheck,
+        IReadOnlyList<string>? portablePrograms = null)
     {
+        ArgumentNullException.ThrowIfNull(meta);
+        ArgumentNullException.ThrowIfNull(installer);
         var conditions = new List<Condition>();
         if (installer.Architecture is "x64" or "arm64")
         {
@@ -226,14 +296,30 @@ public sealed partial class PackageLibrary(PackageRepository repository, WinGetC
         }
         if (versionCheck)
         {
-            var displayName = installer.DisplayName ?? meta.Name;
-            var displayVersion = installer.DisplayVersion ?? meta.Version;
+            // A portable app is registered in Programs and Features under the package's own name and version.
+            var displayName = installer.IsPortable ? meta.Name : installer.DisplayName ?? meta.Name;
+            var displayVersion = installer.IsPortable ? meta.Version : installer.DisplayVersion ?? meta.Version;
             conditions.Add(new Condition
             {
                 Type = ConditionTypes.Application,
                 Name = ApplicationPatterns(displayName),
                 State = "NotInstalledOrOlder",
                 Version = displayVersion,
+                Managed = true,
+            });
+        }
+
+        if (installer.IsPortable)
+        {
+            var programs = portablePrograms is { Count: > 0 } p ? p
+                : installer.NestedFiles.Count > 0 ? installer.NestedFiles
+                : [WinGetClient.FileNameFor(installer)];
+            return (conditions, new PackageStep
+            {
+                Name = $"Install {meta.Name} {meta.Version} (portable)",
+                Type = StepTypes.PowerShell,
+                Script = PortableApp.Script(meta.Id, meta.Name, meta.Version, meta.Publisher, programs),
+                SuccessCodes = [0],
                 Managed = true,
             });
         }

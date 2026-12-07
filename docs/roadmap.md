@@ -12,7 +12,8 @@
 | 4. First release (v0.1) | New logo; MSI installer (WiX) with licence, setup type (console, server or both), service account check and firewall rule; consoles on other computers (HTTPS with Windows sign-in, the server's own certificate trusted on first use); releases published on GitHub from a version tag | Done (v0.1.0) |
 | 4a. Updates | The console checks GitHub for new releases, then downloads the installer, checks its SHA-256 hash and runs it; tells you when a server on another computer is behind; can be turned off with `UPDATECHECK=0` or the registry | Done |
 | 4b. WinGet search | Search every package in WinGet from the console and the command line, from WinGet's own index, which also gives versions without GitHub's request limit | Done |
+| 4c. ZIPs and portable apps | Library packages whose installer is inside a ZIP, and portable apps (installed into Program Files with a Start menu shortcut and a Programs and Features entry) | Done |
 | 4+. Code signing | Sign the programs and installer, so Windows SmartScreen knows the publisher | Planned |
-| 5. Later | Scheduling and retrying offline computers (with history moving to SQLite), email reports, ZIP and MSIX installers, then a PXE boot server | Planned |
+| 5. Later | Scheduling and retrying offline computers (with history moving to SQLite), email reports, MSIX installers, then a PXE boot server | Planned |
 
 The [PowerShell prototype](../prototype/powershell) has a working GUI for stage 3 already and stays usable until the C# versions replace it.
