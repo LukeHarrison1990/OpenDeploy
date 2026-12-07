@@ -1,0 +1,102 @@
+/* User guide: on screen, a contents column beside the text; printed (the PDF), a cover, contents and chapters on new pages. */
+
+.guide { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: clamp(2rem, 5vw, 4.5rem); padding-block: 2.5rem 5rem; }
+
+.toc { position: sticky; top: 88px; align-self: start; max-height: calc(100vh - 110px); overflow-y: auto; font-size: 0.93rem; padding-right: 0.5rem; }
+.toc h2 { font-size: 0.95rem; color: var(--slate); font-weight: 600; letter-spacing: 0; margin-bottom: 0.6rem; }
+.toc ol { list-style: none; margin: 0; padding: 0; counter-reset: chapter; }
+.toc > ol > li { counter-increment: chapter; }
+.toc a { display: grid; grid-template-columns: 1.6rem 1fr; padding: 0.3rem 0.5rem; border-radius: 6px; color: var(--ink); text-decoration: none; line-height: 1.35; }
+.toc a::before { content: counter(chapter); color: var(--slate); font-variant-numeric: tabular-nums; }
+.toc a:hover { background: var(--indigo-light); }
+.toc a.here { background: var(--indigo-light); color: var(--indigo-dark); font-weight: 600; }
+.toc a.pdf { display: inline-block; margin-top: 1.25rem; padding: 0.3rem 0.5rem; font-weight: 600; color: var(--indigo-dark); text-decoration: underline; }
+.toc a.pdf::before { content: none; }
+
+.doc { max-width: 74ch; counter-reset: chapter; }
+.doc-title { padding-top: clamp(2rem, 5vw, 3.5rem); }
+.doc-title h1 { font-size: clamp(2.2rem, 4vw, 3rem); letter-spacing: -0.03em; }
+.doc-title p { color: var(--slate); font-size: 1.15rem; margin-top: 0.75rem; }
+.doc-title .cover-mark, .doc-title .cover-meta { display: none; }
+
+.chapter { counter-increment: chapter; counter-reset: section; padding-top: 3rem; }
+.chapter > h2 { font-size: clamp(1.7rem, 3vw, 2.15rem); margin-bottom: 1.1rem; padding-top: 1.5rem; border-top: 2px solid var(--night); }
+.chapter > h2::before { content: "Chapter " counter(chapter); display: block; font-size: 0.9rem; color: var(--indigo); margin-bottom: 0.4rem; letter-spacing: 0; }
+.chapter h3 { counter-increment: section; font-size: 1.3rem; margin: 2.25rem 0 0.75rem; }
+.chapter h3::before { content: counter(chapter) "." counter(section) "\2002"; color: var(--slate); font-weight: 600; }
+.chapter h4 { font-size: 1.05rem; margin: 1.5rem 0 0.4rem; }
+
+.doc ul, .doc ol { padding-left: 1.4rem; margin: 0 0 1em; }
+.doc li { margin-bottom: 0.35em; }
+.doc li > ul, .doc li > ol { margin: 0.35em 0 0; }
+.doc ol.procedure > li::marker { font-weight: 700; color: var(--indigo); }
+
+.doc table { width: 100%; border-collapse: collapse; margin: 0.5rem 0 1.5rem; font-size: 0.95rem; background: var(--white); }
+.doc th, .doc td { text-align: left; vertical-align: top; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--line); }
+.doc thead th { border-bottom: 2px solid var(--night); font-weight: 700; }
+.doc td:first-child { font-weight: 600; white-space: nowrap; }
+.doc td.wrap { white-space: normal; }
+
+.ui { font-weight: 600; }
+.note { border-left: 4px solid var(--indigo); background: var(--indigo-light); padding: 0.85rem 1.1rem; border-radius: 0 8px 8px 0; margin: 0 0 1.25rem; }
+.note p:last-child { margin-bottom: 0; }
+.note strong:first-child { color: var(--night); }
+
+.status { display: inline-block; font-size: 0.82rem; font-weight: 600; padding: 0.08rem 0.55rem; border-radius: 999px; white-space: nowrap; }
+.status.success { color: var(--ok); background: var(--ok-bg); }
+.status.warning { color: var(--warn); background: var(--warn-bg); }
+.status.failed { color: var(--fail); background: var(--fail-bg); }
+.status.offline, .status.skipped, .status.cancelled { color: var(--off); background: var(--off-bg); }
+.status.running { color: var(--run); background: var(--run-bg); }
+
+/* A drawing of the console's layout */
+.layout { margin: 1rem 0 1.75rem; }
+.layout svg { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--white); }
+.layout figcaption { font-size: 0.9rem; color: var(--slate); margin-top: 0.5rem; }
+
+.faq dt { font-weight: 700; margin-top: 1.4rem; }
+.faq dd { margin: 0.35rem 0 0; }
+
+@media (max-width: 900px) {
+  .guide { grid-template-columns: minmax(0, 1fr); }
+  .toc { position: static; max-height: none; border-bottom: 1px solid var(--line); padding-bottom: 1.5rem; }
+}
+
+/* ---- Print and PDF ---- */
+@page { size: A4; margin: 20mm 18mm 22mm; }
+@page cover { margin: 0; }
+
+@media print {
+  body { background: var(--white); font-size: 10.5pt; line-height: 1.5; }
+  .site-header, .site-footer, .skip, .toc .pdf { display: none !important; }
+  .wrap { width: auto; }
+  .guide { display: block; padding: 0; }
+  a { color: inherit; text-decoration: none; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: 8.5pt; background: #F1F2FA; color: var(--night); border: 1px solid var(--line); }
+  code { font-size: 0.86em; }
+  .note, .doc table, pre, figure, .faq div { break-inside: avoid; }
+  h2, h3, h4 { break-after: avoid; }
+  p { orphans: 3; widows: 3; }
+
+  /* Cover */
+  .doc-title { page: cover; height: 297mm; padding: 70mm 22mm 25mm; background: var(--night); color: var(--white);
+    display: flex; flex-direction: column; break-after: page;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .doc-title .cover-mark { display: block; width: 34mm; height: 34mm; margin-bottom: 14mm; }
+.doc-title h1 { font-size: 34pt; color: var(--white); }
+  .doc-title p { color: #D9DCFF; font-size: 14pt; max-width: 120mm; }
+  .doc-title .cover-meta { display: block; margin-top: auto; font-size: 10pt; color: #A9AEE0; }
+
+  /* Contents on its own page */
+  .toc { position: static; max-height: none; overflow: visible; font-size: 11pt; break-after: page; padding: 0; }
+  .toc h2 { font-size: 20pt; color: var(--ink); font-weight: 700; margin-bottom: 8mm; }
+  .toc a { padding: 1.6mm 0; border-bottom: 1px solid var(--line); border-radius: 0; grid-template-columns: 10mm 1fr; }
+  .toc a.here { background: none; color: inherit; font-weight: 400; }
+
+  .doc { max-width: none; }
+  .chapter { break-before: page; padding-top: 0; }
+  .chapter > h2 { font-size: 22pt; padding-top: 0; border-top: 0; border-bottom: 2px solid var(--night); padding-bottom: 3mm; margin-bottom: 6mm; }
+  .chapter h3 { font-size: 13.5pt; margin-top: 7mm; }
+  .doc table { font-size: 9pt; }
+  .status, .note, .doc thead th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

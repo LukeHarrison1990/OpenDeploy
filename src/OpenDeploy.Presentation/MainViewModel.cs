@@ -13,7 +13,7 @@ public enum Screen
 /// <summary>The main window: the sidebar, toolbar and status bar around the three screens.</summary>
 public sealed class MainViewModel : ObservableObject
 {
-    public const string HelpUrl = "https://github.com/LukeHarrison1990/OpenDeploy#readme";
+    public const string HelpUrl = "https://lukeharrison1990.github.io/OpenDeploy/guide/";
     private Screen _screen = Screen.Packages;
     private bool _loaded;
 

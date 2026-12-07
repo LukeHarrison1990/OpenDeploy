@@ -1,0 +1,61 @@
+name: Website
+
+# Publishes the website and user guide in website/ to GitHub Pages, with the guide's PDF
+# made fresh from the HTML. Runs when anything in website/ changes on main.
+# One-off setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
+
+on:
+  push:
+    branches: [main]
+    paths: ['website/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/tools/package-lock.json
+
+      - name: Make the user guide PDF
+        working-directory: website/tools
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npm ci --no-audit --no-fund
+          npm run pdf
+
+      - name: Gather the site
+        run: rsync -a --exclude tools/ website/ _site/
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

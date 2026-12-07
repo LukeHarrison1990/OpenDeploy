@@ -1,0 +1,101 @@
+/* OpenDeploy website: shared styles for the home page and the user guide. */
+
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/schibsted-grotesk-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 400; font-style: italic; font-display: swap; src: url("fonts/schibsted-grotesk-latin-400-italic.woff2") format("woff2"); }
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/schibsted-grotesk-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/schibsted-grotesk-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2"); }
+
+:root {
+  /* The console's own palette */
+  --night: #1E1B4B;
+  --night-2: #2A2668;
+  --indigo: #4F46E5;
+  --indigo-dark: #4338CA;
+  --periwinkle: #A5B4FC;
+  --indigo-light: #EEF0FF;
+  --paper: #F7F8FC;
+  --white: #FFFFFF;
+  --ink: #171A2B;
+  --slate: #565C73;
+  --line: #E1E4EF;
+
+  /* Deployment results */
+  --ok: #15803D;   --ok-bg: #DCFCE7;
+  --warn: #B45309; --warn-bg: #FEF3C7;
+  --fail: #B91C1C; --fail-bg: #FEE2E2;
+  --off: #475569;  --off-bg: #E2E8F0;
+  --run: #4338CA;  --run-bg: #E0E7FF;
+
+  --sans: "Schibsted Grotesk", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", Consolas, "Cascadia Mono", monospace;
+  --measure: 68ch;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 80px; }
+body {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--paper);
+}
+img, svg { display: block; max-width: 100%; }
+a { color: var(--indigo-dark); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--indigo); outline-offset: 2px; border-radius: 3px; }
+
+h1, h2, h3, h4 { line-height: 1.15; margin: 0; font-weight: 700; letter-spacing: -0.015em; }
+p { margin: 0 0 1em; }
+code, kbd, pre { font-family: var(--mono); font-size: 0.88em; font-variant-ligatures: none; }
+code { background: var(--indigo-light); color: var(--night); padding: 0.08em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; background: var(--white); border-radius: 4px; padding: 0.05em 0.4em; }
+pre {
+  background: var(--night); color: #E0E7FF; padding: 1rem 1.25rem; border-radius: 8px;
+  overflow-x: auto; line-height: 1.55; margin: 0 0 1.25em;
+}
+pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+
+.skip { position: absolute; left: -999px; top: 0; background: var(--white); padding: 0.5rem 1rem; z-index: 10; }
+.skip:focus { left: 1rem; top: 1rem; }
+
+.wrap { width: min(1160px, 100% - 3rem); margin-inline: auto; }
+
+/* Header */
+.site-header { position: sticky; top: 0; z-index: 5; background: var(--night); color: var(--white); }
+.site-header .wrap { display: flex; align-items: center; gap: 2rem; min-height: 64px; }
+.brand { display: flex; align-items: center; gap: 0.6rem; color: var(--white); text-decoration: none; font-weight: 700; font-size: 1.15rem; }
+.brand img { width: 30px; height: 30px; }
+.site-nav { display: flex; gap: 1.5rem; margin-left: auto; align-items: center; flex-wrap: wrap; }
+.site-nav a { color: #D9DCFF; text-decoration: none; font-size: 0.95rem; }
+.site-nav a:hover, .site-nav a[aria-current] { color: var(--white); text-decoration: underline; }
+
+/* Buttons */
+.button {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.7rem 1.2rem; border-radius: 8px; font-weight: 600; text-decoration: none;
+  border: 1px solid transparent; font-size: 1rem; line-height: 1.2;
+}
+.button.primary { background: var(--indigo); color: var(--white); }
+.button.primary:hover { background: var(--indigo-dark); }
+.button.quiet { color: var(--white); border-color: rgba(255, 255, 255, 0.35); }
+.button.quiet:hover { border-color: var(--white); }
+.button small { font-weight: 400; opacity: 0.8; }
+
+/* Footer */
+.site-footer { background: var(--night); color: #C7CBF5; padding: 2.5rem 0; font-size: 0.92rem; }
+.site-footer .wrap { display: flex; gap: 2rem; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+.site-footer a { color: var(--white); }
+.site-footer p { margin: 0; }
+
+@media (max-width: 720px) {
+  .site-header .wrap { flex-wrap: wrap; gap: 0.5rem 1.25rem; padding-block: 0.6rem; }
+  .site-nav { margin-left: 0; gap: 0.4rem 1.1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

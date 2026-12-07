@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>OpenDeploy mark (no tile, for dark backgrounds)</title>
+  <path d="M60 128 C110 128 116 52 164 52 M60 128 L164 128 M60 128 C110 128 116 204 164 204"
+        fill="none" stroke="#6366F1" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="44" cy="128" r="34" fill="#A5B4FC"/>
+  <circle cx="186" cy="52" r="24" fill="#FFFFFF"/>
+  <circle cx="186" cy="128" r="24" fill="#FFFFFF"/>
+  <circle cx="186" cy="204" r="24" fill="#FFFFFF"/>
+</svg>

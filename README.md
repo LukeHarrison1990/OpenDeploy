@@ -4,6 +4,8 @@
 
 Free, open-source software deployment for Windows networks. Push installers to many computers at once, with no agent to install on them, multi-step packages, conditions, nested packages, and a ready-made package library built on the [WinGet community repository](https://github.com/microsoft/winget-pkgs).
 
+**[Website](https://lukeharrison1990.github.io/OpenDeploy/)** and **[user guide](https://lukeharrison1990.github.io/OpenDeploy/guide/)** (also as a [PDF](https://lukeharrison1990.github.io/OpenDeploy/guide/OpenDeploy-User-Guide.pdf)).
+
 > **Status: v0.1, the first release.** Packages and the package editor, the package library, groups, importing from PDQ Deploy, deploying to computers (by name, from a file or from Active Directory), the background server, the desktop console (on the server or on another computer) and the installer all work. It's early software: try it on a few computers before you rely on it. See the [roadmap](docs/roadmap.md) for what's next.
 
 ## What it does
@@ -79,6 +81,7 @@ Packages are kept in `C:\ProgramData\OpenDeploy\Packages`, the same place the Po
 | `tests/OpenDeploy.Presentation.Tests` | Tests of the console's screens against a simulated server |
 | `installer` | The MSI installer (WiX): licence, setup type, service account and console server pages |
 | `assets` | The logo (SVG) and the Windows icon |
+| `website` | The website and user guide, published to GitHub Pages; `website/tools` makes the guide's PDF |
 | `prototype/powershell` | The working PowerShell prototype (engine and GUI), kept as a reference |
 | `docs` | [Architecture](docs/architecture.md), [package format](docs/package-format.md), [package library](docs/package-library.md), [server](docs/server.md), [roadmap](docs/roadmap.md) |
 
@@ -91,6 +94,8 @@ dotnet test OpenDeploy.slnx      # run the tests
 ```
 
 To build the installer after `build.ps1`: `dotnet build installer\OpenDeploy.Setup.wixproj -c Release -p:Version=0.1.0`. Every push to GitHub builds and tests everything and makes the installer (under **Actions**, in each run's **Artifacts**). Pushing a version tag such as `v0.1.0` also publishes a release with the installer and the zip.
+
+The website is plain HTML in `website`. Every push that changes it publishes it to GitHub Pages, with the user guide's PDF made fresh from the HTML. To make the PDF yourself: `cd website\tools; npm install; npm run pdf` (it uses your installed Chrome or Edge).
 
 `build.ps1` builds the runners with Native AOT, which needs Visual Studio's "Desktop development with C++" workload. Without it, use `.\build.ps1 -NoAot`. See [CONTRIBUTING.md](CONTRIBUTING.md) for more.
 

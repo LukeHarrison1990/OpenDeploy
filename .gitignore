@@ -20,3 +20,7 @@ Thumbs.db
 
 # Local data if OPENDEPLOY_ROOT points inside the repo
 /data/
+
+# Website: the tools' packages, and the guide's PDF (made by the Website workflow)
+website/tools/node_modules/
+website/guide/OpenDeploy-User-Guide.pdf

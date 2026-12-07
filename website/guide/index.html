@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenDeploy user guide</title>
+  <meta name="description" content="How to install OpenDeploy, build packages, deploy them to Windows computers, follow the results, and move across from PDQ Deploy.">
+  <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="../assets/fonts/schibsted-grotesk-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#introduction">Skip to the guide</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/logo.svg" alt=""> OpenDeploy</a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="../#features">Features</a>
+        <a href="../#install">Install</a>
+        <a href="./" aria-current="page">User guide</a>
+        <a href="https://github.com/LukeHarrison1990/OpenDeploy">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <header class="doc-title wrap">
+    <img class="cover-mark" src="../assets/logo-mark.svg" alt="">
+    <h1>OpenDeploy user guide</h1>
+    <p>Installing OpenDeploy, building packages, deploying them to Windows computers and following the results.</p>
+    <p class="cover-meta">For OpenDeploy 0.1. The latest version of this guide is at lukeharrison1990.github.io/OpenDeploy/guide</p>
+  </header>
+
+  <div class="wrap guide">
+    <nav class="toc" aria-labelledby="toc-title">
+      <h2 id="toc-title">Contents</h2>
+      <ol>
+        <li><a href="#introduction">How OpenDeploy works</a></li>
+        <li><a href="#before">Before you start</a></li>
+        <li><a href="#installing">Installing</a></li>
+        <li><a href="#console">The console</a></li>
+        <li><a href="#packages">Packages</a></li>
+        <li><a href="#groups">Package groups</a></li>
+        <li><a href="#library">The package library</a></li>
+        <li><a href="#deploying">Deploying</a></li>
+        <li><a href="#results">Following a deployment</a></li>
+        <li><a href="#pdq">Moving from PDQ Deploy</a></li>
+        <li><a href="#export">Exporting and importing</a></li>
+        <li><a href="#command-line">The command line</a></li>
+        <li><a href="#server">Running the server</a></li>
+        <li><a href="#troubleshooting">Troubleshooting</a></li>
+      </ol>
+      <a class="pdf" href="OpenDeploy-User-Guide.pdf">Download this guide as a PDF</a>
+    </nav>
+
+    <main class="doc">
+
+      <!-- 1 -->
+      <section class="chapter" id="introduction">
+        <h2>How OpenDeploy works</h2>
+        <p>OpenDeploy installs software on Windows computers across your network. You build a <strong>package</strong> (an installer, plus anything else that needs doing), choose some computers, and deploy it. OpenDeploy runs the package on each computer and shows you how each one went.</p>
+
+        <h3>The three parts</h3>
+        <ul>
+          <li><strong>The OpenDeploy Server</strong> is a Windows service. It keeps your packages, runs deployments in the background, and keeps their history. A deployment keeps going if you close the console or sign out.</li>
+          <li><strong>The OpenDeploy Console</strong> is the desktop program you work in. Run it on the server, or on a technician's PC that connects to the server.</li>
+          <li><strong>The runner</strong> is a small program the server copies to each computer for the length of a deployment. You never install it yourself.</li>
+        </ul>
+        <p>There's also a command-line tool, <code>opendeploy</code>, for scripts (see <a href="#command-line">The command line</a>).</p>
+
+        <h3>What happens on each computer</h3>
+        <ol class="procedure">
+          <li>The server checks the computer answers on TCP port 445 (file sharing).</li>
+          <li>It copies the runner and the package's files into the computer's <code>ADMIN$</code> share.</li>
+          <li>It starts the runner as a temporary service, which runs as SYSTEM.</li>
+          <li>The runner checks the package's conditions. If they aren't met, the computer is marked <span class="status skipped">Skipped</span> and nothing runs.</li>
+          <li>It runs each step in order, checking each step's own conditions first, and records every exit code and its output.</li>
+          <li>If a step restarts the computer, the server waits for it to come back and carries on with the next step.</li>
+          <li>Finally the server removes the service and the files, and records the result.</li>
+        </ol>
+        <p>Nothing stays installed on the computers, and there's no agent to keep up to date. Several computers are deployed to at once, eight by default.</p>
+      </section>
+
+      <!-- 2 -->
+      <section class="chapter" id="before">
+        <h2>Before you start</h2>
+
+        <h3>The server and the console</h3>
+        <p>Both need Windows 10 or 11, or Windows Server 2016 or later, 64-bit. The server is usually a member server or a VM on your domain. A small one is plenty: deployments mostly wait for installers.</p>
+
+        <h3>The computers you deploy to</h3>
+        <ul>
+          <li><strong>File sharing</strong> must be reachable: TCP port 445 open in the firewall (the <em>File and Printer Sharing</em> rule), and the <code>ADMIN$</code> share present. On most domain networks this is already the case.</li>
+          <li>They need to be <strong>switched on and on the network</strong> when you deploy. A computer that can't be reached is marked <span class="status offline">Offline</span>, and you can redeploy to it later.</li>
+        </ul>
+
+        <h3>The deployment account</h3>
+        <p>The server deploys as a Windows account you choose when you install it. Create a dedicated domain account for it, for example <code>CONTOSO\svc-opendeploy</code>. The account:</p>
+        <ul>
+          <li>must be a <strong>local administrator on the computers you deploy to</strong>. The usual way is to put it in a domain group that Group Policy adds to each PC's Administrators group;</li>
+          <li>needs <strong>read access to any shares</strong> your installers are on, if you use installers from where they are;</li>
+          <li>doesn't need to be a domain admin. Don't use one.</li>
+        </ul>
+        <p>OpenDeploy gives the account the <em>Log on as a service</em> right for you.</p>
+
+        <h3>Who can use the console</h3>
+        <p>You sign in to the server with your own Windows account. These people can use it:</p>
+        <ul>
+          <li>administrators of the server's computer;</li>
+          <li>the person who installed it;</li>
+          <li>the deployment account;</li>
+          <li>anyone you add (see <a href="#server-access">Letting other people in</a>).</li>
+        </ul>
+      </section>
+
+      <!-- 3 -->
+      <section class="chapter" id="installing">
+        <h2>Installing</h2>
+        <p>Download <code>OpenDeploy-&lt;version&gt;.msi</code> from the <a href="https://github.com/LukeHarrison1990/OpenDeploy/releases/latest">latest release on GitHub</a>.</p>
+
+        <div class="note">
+          <p><strong>SmartScreen warning.</strong> The installer isn't code-signed yet, so Windows may say it's from an unknown publisher. Choose <span class="ui">More info</span>, then <span class="ui">Run anyway</span>.</p>
+        </div>
+
+        <h3>Using the installer</h3>
+        <ol class="procedure">
+          <li>Run the MSI as an administrator.</li>
+          <li>Read and accept the <strong>MIT licence</strong>.</li>
+          <li>Choose what to install:
+            <ul>
+              <li><span class="ui">Console and Server</span>: one computer that runs deployments and that you also work on. Start here if you're not sure.</li>
+              <li><span class="ui">Server only</span>: a server you'll manage from consoles on other computers.</li>
+              <li><span class="ui">Console only</span>: a technician's PC that connects to a server elsewhere.</li>
+            </ul>
+          </li>
+          <li>For the server, enter the <strong>deployment account</strong> and its password. Use <code>DOMAIN\name</code>, <code>name@domain.com</code>, or <code>.\name</code> for a local account. The installer checks the account exists and the password is right before going on, so a typo can't leave a half-installed service.</li>
+          <li>Leave <span class="ui">Let consoles on other computers connect</span> ticked if you'll use the console from other PCs. This turns on HTTPS on port 8455 and opens it in Windows Firewall.</li>
+          <li>For a console-only install, enter the server's name, for example <code>deploy01</code>. You can leave it blank and the console will ask when it first opens.</li>
+          <li>Finish, then open <span class="ui">OpenDeploy Console</span> from the Start menu.</li>
+        </ol>
+        <p>The installer also adds the <code>opendeploy</code> command-line tool to the path.</p>
+
+        <h3>Installing without the dialogs</h3>
+        <p>To install from a script or with software deployment (including OpenDeploy itself), run <code>msiexec</code> with properties instead of answering the pages:</p>
+        <pre><code>msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Server SERVICEACCOUNT=CONTOSO\svc-opendeploy SERVICEPASSWORD=...
+msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</code></pre>
+        <p>For both parts, use <code>ADDLOCAL=Console,Server</code>. Add <code>NETWORK=0</code> to keep the server to its own computer, or <code>NETWORKPORT=9000</code> to use another port.</p>
+
+        <h3>Installing from the zip</h3>
+        <p>Each release also has <code>OpenDeploy-&lt;version&gt;-win-x64.zip</code>, if you'd rather not use an installer. Unzip it somewhere permanent, such as <code>C:\Program Files\OpenDeploy</code>, then in an administrator PowerShell window in that folder:</p>
+        <pre><code>.\opendeploy-server install --account CONTOSO\svc-opendeploy --network
+.\OpenDeployConsole</code></pre>
+
+        <h3>Upgrading</h3>
+        <p>Run the new MSI. It replaces the old version and keeps your packages, groups and history. It asks for the deployment account's password again, because the password isn't stored anywhere.</p>
+
+        <h3>Uninstalling</h3>
+        <p>Remove OpenDeploy from <span class="ui">Settings &gt; Apps</span>. Your packages and history stay in <code>C:\ProgramData\OpenDeploy</code>; delete that folder if you don't need them.</p>
+      </section>
+
+      <!-- 4 -->
+      <section class="chapter" id="console">
+        <h2>The console</h2>
+
+        <figure class="layout">
+          <svg viewBox="0 0 720 400" role="img" aria-labelledby="layout-title">
+            <title id="layout-title">The console: a sidebar on the left, a toolbar along the top, the current screen in the middle and a status bar at the bottom.</title>
+            <rect x="0" y="0" width="160" height="400" fill="#1E1B4B"/>
+            <circle cx="28" cy="30" r="8" fill="#A5B4FC"/>
+            <text x="44" y="35" fill="#fff" font-family="Schibsted Grotesk, sans-serif" font-size="14" font-weight="700">OpenDeploy</text>
+            <rect x="12" y="66" width="136" height="28" rx="6" fill="#2A2668"/>
+            <g font-family="Schibsted Grotesk, sans-serif" font-size="13" fill="#fff">
+              <text x="24" y="85">Packages</text>
+              <text x="24" y="119" fill="#C7CBF5">Package Library</text>
+              <text x="24" y="149" fill="#C7CBF5">Deployments</text>
+              <text x="24" y="350" font-weight="700" font-size="12">deploy01</text>
+              <text x="24" y="368" fill="#C7CBF5" font-size="11">Connected</text>
+              <text x="24" y="386" fill="#A5B4FC" font-size="11">Change server...</text>
+            </g>
+            <rect x="160" y="0" width="560" height="44" fill="#fff"/>
+            <line x1="160" y1="44" x2="720" y2="44" stroke="#E1E4EF"/>
+            <g font-family="Schibsted Grotesk, sans-serif" font-size="12" fill="#171A2B">
+              <text x="176" y="27" font-weight="700">Deploy</text>
+              <text x="236" y="27">New package</text>
+              <text x="326" y="27">From installer</text>
+              <text x="420" y="27">Edit</text>
+              <text x="460" y="27">Import</text>
+              <text x="512" y="27">Export</text>
+              <text x="564" y="27">From PDQ</text>
+              <text x="636" y="27">Refresh</text>
+            </g>
+            <rect x="160" y="44" width="560" height="326" fill="#F7F8FC"/>
+            <g font-family="Schibsted Grotesk, sans-serif" font-size="12" fill="#565C73">
+              <rect x="180" y="66" width="520" height="26" fill="#fff" stroke="#E1E4EF"/>
+              <text x="190" y="83" font-weight="700" fill="#171A2B">Name</text><text x="400" y="83" font-weight="700" fill="#171A2B">Version</text><text x="480" y="83" font-weight="700" fill="#171A2B">Steps</text>
+              <rect x="180" y="92" width="520" height="24" fill="#EEF0FF" stroke="#E1E4EF"/>
+              <text x="190" y="108" fill="#171A2B">7-Zip</text><text x="400" y="108">24.09</text><text x="480" y="108">1</text>
+              <rect x="180" y="116" width="520" height="24" fill="#fff" stroke="#E1E4EF"/>
+              <text x="190" y="132">Google Chrome</text><text x="400" y="132">131.0</text><text x="480" y="132">1</text>
+              <rect x="180" y="140" width="520" height="24" fill="#fff" stroke="#E1E4EF"/>
+              <text x="190" y="156">New starter PC (group)</text><text x="480" y="156">5 packages</text>
+              <rect x="180" y="184" width="520" height="166" fill="#fff" stroke="#E1E4EF"/>
+              <text x="196" y="210" font-weight="700" fill="#171A2B">7-Zip 24.09</text>
+              <text x="196" y="232">Conditions: Architecture is x64</text>
+              <text x="196" y="252">1. Install 7z2409-x64.msi</text>
+            </g>
+            <rect x="160" y="370" width="560" height="30" fill="#fff"/>
+            <line x1="160" y1="370" x2="720" y2="370" stroke="#E1E4EF"/>
+            <text x="176" y="390" font-family="Schibsted Grotesk, sans-serif" font-size="11" fill="#565C73">Ready</text>
+            <text x="560" y="390" font-family="Schibsted Grotesk, sans-serif" font-size="11" fill="#565C73">C:\ProgramData\OpenDeploy</text>
+          </svg>
+          <figcaption>The console, showing the Packages screen.</figcaption>
+        </figure>
+
+        <h3>Finding your way around</h3>
+        <ul>
+          <li><strong>The sidebar</strong> switches between the three screens: <span class="ui">Packages</span>, <span class="ui">Package Library</span> and <span class="ui">Deployments</span>. While deployments are running, a badge under <span class="ui">Deployments</span> says how many. At the bottom are the server you're connected to and <span class="ui">Change server...</span>.</li>
+          <li><strong>The toolbar</strong> has <span class="ui">Deploy</span> (<kbd>Ctrl</kbd>+<kbd>D</kbd>), the package commands, <span class="ui">Refresh</span> (<kbd>F5</kbd>), <span class="ui">Data folder</span> (where the server keeps packages, history and logs) and <span class="ui">Help</span>.</li>
+          <li><strong>The status bar</strong> shows what the console is doing, and the server's data folder.</li>
+        </ul>
+
+        <h3>Selecting several items</h3>
+        <p>In the lists of packages, computers and deployment results, <kbd>Ctrl</kbd>+click adds or removes one item, and <kbd>Shift</kbd>+click selects everything between the last item you clicked and this one. The same works in the Active Directory tree when you choose computers. <kbd>Ctrl</kbd>+<kbd>A</kbd> selects everything in a list.</p>
+
+        <h3 id="connecting">Connecting to a server on another computer</h3>
+        <p>On the server's own computer, the console connects by itself. On any other computer, it asks the first time it opens:</p>
+        <ol class="procedure">
+          <li>Choose <span class="ui">A server on the network</span> and enter the server's name, its full name (<code>deploy01.school.local</code>) or IP address. Add <code>:port</code> if the server doesn't use port 8455.</li>
+          <li>Choose <span class="ui">Connect</span>. You sign in as yourself, with your Windows account, so there's no password to enter.</li>
+          <li>The first time, the console shows the server certificate's <strong>fingerprint</strong> and asks whether to trust it. To check it, run <code>opendeploy-server certificate</code> on the server and compare the two. The console remembers your answer.</li>
+        </ol>
+        <p>To connect to a different server later, use <span class="ui">Change server...</span> at the bottom of the sidebar.</p>
+        <div class="note">
+          <p><strong>On the server itself,</strong> an administrator other than the person who installed OpenDeploy needs to start the console with <span class="ui">Run as administrator</span>, or be added to the list of people allowed in.</p>
+        </div>
+      </section>
+
+      <!-- 5 -->
+      <section class="chapter" id="packages">
+        <h2>Packages</h2>
+        <p>A package is what you deploy: one or more <strong>steps</strong> that run in order, <strong>conditions</strong> that decide which computers it runs on, and the <strong>files</strong> it needs. The <span class="ui">Packages</span> screen lists your packages and groups. Select one to see its steps and conditions in plain English, and any problems that would stop it deploying.</p>
+
+        <h3>Starting a package from an installer</h3>
+        <p>This is the quickest way to make a package.</p>
+        <ol class="procedure">
+          <li>Choose <span class="ui">From installer</span> on the toolbar and pick an <code>.msi</code> or <code>.exe</code>.</li>
+          <li>The editor opens with the name, version and publisher filled in. For an EXE, it fills in the silent switches if it recognises the installer: Inno Setup, NSIS, InstallShield, WiX and Advanced Installer. For an MSI, it adds a condition so computers that already have this version are skipped.</li>
+          <li>Check the steps, then choose <span class="ui">Save</span>.</li>
+        </ol>
+        <p>To start from nothing, choose <span class="ui">New package</span>.</p>
+
+        <h3>The package editor</h3>
+        <p>Double-click a package, or select it and choose <span class="ui">Edit</span>. The editor has four tabs:</p>
+        <ul>
+          <li><span class="ui">Steps</span>: what runs, in order. <span class="ui">Add step</span> adds any kind of step, <span class="ui">Add installer...</span> adds an Install step for an installer. Use the arrows to change the order, and select a step to change it.</li>
+          <li><span class="ui">Conditions</span>: which computers the package runs on. Every condition must be true, or the computer is <span class="status skipped">Skipped</span> (not failed).</li>
+          <li><span class="ui">Files</span>: files copied into the package, such as installers, scripts and settings files.</li>
+          <li><span class="ui">Options</span>: timeouts, and whether new installers are copied into the package.</li>
+        </ul>
+
+        <h3>Kinds of step</h3>
+        <table>
+          <thead><tr><th scope="col">Step</th><th scope="col">What it does</th></tr></thead>
+          <tbody>
+            <tr><td>Install</td><td>Runs an installer. An MSI always runs silently with no restart and a log, so add only MSI properties such as <code>ALLUSERS=1</code> in <span class="ui">Parameters</span>. For an EXE, put its silent switches there. <code>.msp</code>, <code>.msu</code>, <code>.ps1</code>, <code>.cmd</code> and <code>.bat</code> files work too.</td></tr>
+            <tr><td>Command</td><td>Runs commands with <code>cmd.exe</code> as SYSTEM, in the package's files folder. Several lines are allowed.</td></tr>
+            <tr><td>PowerShell</td><td>Runs a script in Windows PowerShell as SYSTEM. <code>exit 1</code> fails the step.</td></tr>
+            <tr><td>File copy</td><td>Copies a file or folder from the package, or from a full path, to the computer. Environment variables such as <code>%ProgramData%</code> work in the destination.</td></tr>
+            <tr><td>Uninstall</td><td>Removes applications by their name in Programs and Features (<code>*</code> matches anything). MSI-based applications are removed silently by their product code; others with their own uninstaller, plus any parameters you give.</td></tr>
+            <tr><td>Restart</td><td>Restarts the computer, waits for it to come back, then carries on with the next step.</td></tr>
+            <tr><td>Wait</td><td>Waits for a number of seconds.</td></tr>
+            <tr><td>Message</td><td>Shows a message to whoever is logged on.</td></tr>
+            <tr><td class="wrap">Run another package</td><td>Runs another package's steps at this point, with its own conditions. Handy for shared steps, such as removing an old version first.</td></tr>
+          </tbody>
+        </table>
+        <p>Every step also has:</p>
+        <ul>
+          <li><span class="ui">Success exit codes</span>. If blank, these are 0, 3010 and 1641. 3010 and 1641 also mark the computer as needing a restart.</li>
+          <li><span class="ui">If this step fails, carry on with the next step</span>. Otherwise the package stops at a failed step.</li>
+          <li>A timeout, and <span class="ui">Run this step</span>, to keep a step in the package without running it.</li>
+          <li>Conditions of its own. The step is skipped if any of them isn't true.</li>
+        </ul>
+
+        <h3>Conditions</h3>
+        <table>
+          <thead><tr><th scope="col">Condition</th><th scope="col">True when</th></tr></thead>
+          <tbody>
+            <tr><td class="wrap">Installed application</td><td>An application in Programs and Features is installed, isn't, is older than a version, or is at least a version.</td></tr>
+            <tr><td class="wrap">Windows version</td><td>The computer runs one of the ticked Windows releases, is within a version range, is a workstation, server or domain controller, or its Windows name matches (for example <code>*Enterprise*</code>).</td></tr>
+            <tr><td>Architecture</td><td>The computer is 64-bit (x64), 32-bit (x86) or ARM64.</td></tr>
+            <tr><td>Logged-on user</td><td>Someone is, or nobody is, logged on, at the console or through Remote Desktop.</td></tr>
+            <tr><td>File</td><td>A file exists, doesn't, or its version is older than or at least a version.</td></tr>
+            <tr><td>Registry</td><td>A key or value exists, doesn't, equals a value, or holds a version older than or at least a version.</td></tr>
+            <tr><td class="wrap">PowerShell script</td><td>A script's last output is <code>True</code>.</td></tr>
+          </tbody>
+        </table>
+        <p>Use conditions rather than separate packages for different kinds of computer. For example, one package with an x64 Install step and an x86 Install step, each with an Architecture condition, deploys correctly to both.</p>
+
+        <h3 id="installers-in-place">Installers that stay where they are</h3>
+        <p>An Install step can point at an installer on a share, such as <code>\\fileserver\software\app.msi</code>, as in PDQ Deploy. The installer stays there, and the server copies it to each computer when it deploys. The server reads it as the deployment account, so that account needs read access to the share. If the server can't reach the file, the package shows it as a problem before you deploy.</p>
+        <p>Tick <span class="ui">Also copy everything in the installer's folder</span> for installers that need the files beside them. To keep a copy in the package instead, choose <span class="ui">Copy into package</span> on the step, or tick <span class="ui">Copy new installers into the package</span> on the <span class="ui">Options</span> tab.</p>
+
+        <h3>Duplicating and deleting</h3>
+        <p><span class="ui">Duplicate</span> copies a package and its files under a new name. <span class="ui">Delete</span> removes the packages you've selected, after asking once. Groups that used a deleted package say so.</p>
+
+        <h3>Where packages are kept</h3>
+        <p>Each package is a folder in <code>C:\ProgramData\OpenDeploy\Packages</code> on the server, holding a <code>package.yaml</code> file and a <code>files</code> folder. You can read and edit <code>package.yaml</code> in any text editor, and keep the folder in Git. The format is described in <a href="https://github.com/LukeHarrison1990/OpenDeploy/blob/main/docs/package-format.md">package-format.md</a>.</p>
+      </section>
+
+      <!-- 6 -->
+      <section class="chapter" id="groups">
+        <h2>Package groups</h2>
+        <p>A group is a list of packages that deploy together, in order. For example, a <em>New starter PC</em> group might install the browser, Office add-ins, the VPN client and the printer drivers.</p>
+        <ul>
+          <li><strong>To make a group,</strong> select the packages (with <kbd>Ctrl</kbd> or <kbd>Shift</kbd>) and choose <span class="ui">New group...</span>. Give it a name, and put the packages in the order they should run.</li>
+          <li><strong>To change one,</strong> double-click it or choose <span class="ui">Edit group...</span>. Deleting a group keeps its packages.</li>
+          <li><strong>Each package keeps its own conditions,</strong> so a package that doesn't apply to a computer is skipped there and the rest carry on.</li>
+        </ul>
+        <p>You don't need a group to deploy several packages once. Select them on the Packages screen and choose <span class="ui">Deploy</span>, or add them in the Deploy window.</p>
+      </section>
+
+      <!-- 7 -->
+      <section class="chapter" id="library">
+        <h2>The package library</h2>
+        <p>The <span class="ui">Package Library</span> screen builds ready-to-deploy packages from the WinGet community repository, Microsoft's public list of installers for thousands of Windows apps.</p>
+
+        <h3>Importing a package</h3>
+        <ol class="procedure">
+          <li>Tick the apps you want in the list of popular packages, or type any WinGet ID, such as <code>Microsoft.PowerToys</code>. You can find IDs at winget.run or with <code>winget search</code>.</li>
+          <li>Choose the <span class="ui">Architecture</span> and whether to <span class="ui">Prefer</span> MSI or EXE installers.</li>
+          <li>Leave <span class="ui">Skip if up to date</span> ticked to add a condition that skips computers that already have this version or newer.</li>
+          <li>Choose <span class="ui">Import</span>. OpenDeploy downloads the installer from the vendor, refuses it if its SHA256 hash doesn't match the one published, works out its silent switches, and saves the package.</li>
+        </ol>
+        <p>Library packages then appear on the Packages screen like any other. You can add your own steps and conditions to them.</p>
+
+        <h3>Updating library packages</h3>
+        <p>Choose <span class="ui">Check for updates</span> to see which library packages have a newer version. Tick the ones you want and choose <span class="ui">Update ticked</span>, or <span class="ui">Update all</span>. An update replaces the parts the library made and keeps the steps and conditions you added.</p>
+
+        <h3>What the library can't do yet</h3>
+        <ul>
+          <li>Apps only published as MSIX or AppX, such as the new Microsoft Teams.</li>
+          <li>Installers inside ZIP files.</li>
+          <li>Apps that only install for one user, such as Slack.</li>
+        </ul>
+        <p>For these, download the installer yourself and use <span class="ui">From installer</span>.</p>
+      </section>
+
+      <!-- 8 -->
+      <section class="chapter" id="deploying">
+        <h2>Deploying</h2>
+
+        <h3>Starting a deployment</h3>
+        <ol class="procedure">
+          <li>Select one or more packages or a group on the Packages screen, and choose <span class="ui">Deploy</span> (or press <kbd>Ctrl</kbd>+<kbd>D</kbd>).</li>
+          <li>Under <span class="ui">What to deploy</span>, check the packages and their order. You can add more, or <span class="ui">Start from a group</span>. With several packages, choose what happens if one fails on a computer: <span class="ui">carry on with the next one</span>, or <span class="ui">stop there</span>.</li>
+          <li>Add the <span class="ui">Computers</span>: type their names (one per line; commas, spaces and semicolons work too), <span class="ui">Add from file...</span>, or <span class="ui">Add from Active Directory...</span>.</li>
+          <li>Check the options, then choose <span class="ui">Deploy now</span>.</li>
+        </ol>
+        <p>The deployment runs on the server, as the deployment account. The Deploy window says which server and account. Closing the console doesn't stop it.</p>
+
+        <h3 id="active-directory">Choosing computers from Active Directory</h3>
+        <p><span class="ui">Add from Active Directory...</span> opens the domain as a tree of OUs, groups and computers.</p>
+        <ul>
+          <li>Select an OU, a group, a computer or the whole domain and choose <span class="ui">Add</span>. Adding an OU includes its sub-OUs; adding a group includes nested groups. <kbd>Ctrl</kbd> and <kbd>Shift</kbd> select several at once.</li>
+          <li>Use <span class="ui">Search</span> to find computers, groups and OUs anywhere in the domain by name.</li>
+          <li>Disabled computer accounts are left out unless you tick <span class="ui">Include disabled computers</span>.</li>
+          <li>Under <span class="ui">Advanced</span>, an LDAP filter adds computers that match it, such as <code>(operatingSystem=*Windows 11*)</code> or <code>(name=LAB-*)</code>.</li>
+        </ul>
+        <p>The chosen computers appear under <span class="ui">Computers to add</span>. Choose <span class="ui">Add to the deployment</span> when you're done.</p>
+
+        <h3>Options</h3>
+        <table>
+          <thead><tr><th scope="col">Option</th><th scope="col">What it does</th></tr></thead>
+          <tbody>
+            <tr><td>Computers at once</td><td>How many computers are deployed to at the same time. The default is 8.</td></tr>
+            <tr><td class="wrap">Timeout per computer</td><td>How long the whole package may take on one computer. Blank uses the package's own setting (2 hours unless changed).</td></tr>
+            <tr><td class="wrap">Wait for restarts up to</td><td>How long to wait for a computer to come back after a Restart step. The default is 20 minutes.</td></tr>
+            <tr><td class="wrap">Leave the job folder</td><td>Keeps the runner's files and logs on each computer afterwards, for troubleshooting.</td></tr>
+          </tbody>
+        </table>
+        <p>To use these packages, in this order, again, choose <span class="ui">Save as group...</span>.</p>
+      </section>
+
+      <!-- 9 -->
+      <section class="chapter" id="results">
+        <h2>Following a deployment</h2>
+        <p>The <span class="ui">Deployments</span> screen lists running and recent deployments. Select one to see each computer, and a computer to see each step, its exit code and its output. Running deployments update by themselves.</p>
+
+        <h3>What each result means</h3>
+        <table>
+          <thead><tr><th scope="col">Result</th><th scope="col">Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><span class="status running">Running</span></td><td>The package is running on this computer now. <em>Queued</em> computers are waiting for their turn.</td></tr>
+            <tr><td><span class="status success">Success</span></td><td>Every step that ran succeeded.</td></tr>
+            <tr><td><span class="status warning">Warning</span></td><td>A step failed, but it was set to carry on, and the rest ran.</td></tr>
+            <tr><td><span class="status skipped">Skipped</span></td><td>The package's conditions weren't met, so nothing ran. For example, the computer already had this version.</td></tr>
+            <tr><td><span class="status failed">Failed</span></td><td>A step failed. The step's exit code and output say why.</td></tr>
+            <tr><td><span class="status offline">Offline</span></td><td>The computer couldn't be reached on TCP port 445. It may be switched off, or its firewall blocks file sharing.</td></tr>
+            <tr><td><span class="status cancelled">Cancelled</span></td><td>You cancelled the deployment before this computer finished.</td></tr>
+          </tbody>
+        </table>
+        <p>The <span class="ui">Restart?</span> column shows computers that need a restart to finish installing, for example after exit code 3010.</p>
+
+        <h3>Sorting the results</h3>
+        <p>Click a column heading to sort by it. The order stays right while the deployment runs: sorted by <span class="ui">Status</span>, each computer moves into its group as it finishes.</p>
+
+        <h3>Redeploying</h3>
+        <ul>
+          <li><span class="ui">Redeploy to failed / offline</span> deploys the same packages again to every computer that failed, was offline or was cancelled.</li>
+          <li><span class="ui">Redeploy to selected</span> deploys again to the computers you've selected. Right-click for the same command, and for <span class="ui">Copy computer names</span>.</li>
+        </ul>
+        <p>Both open the Deploy window with the computers filled in, so you can check them first.</p>
+
+        <h3>Cancelling</h3>
+        <p><span class="ui">Cancel deployment</span> stops a running deployment. Computers that hadn't started yet, and those part-way through, are marked <span class="status cancelled">Cancelled</span>.</p>
+
+        <h3>Notices</h3>
+        <p>When a deployment finishes, a notice appears in the console saying how it went, and which packages failed on which computers. <span class="ui">Show details</span> opens it.</p>
+      </section>
+
+      <!-- 10 -->
+      <section class="chapter" id="pdq">
+        <h2>Moving from PDQ Deploy</h2>
+        <p>OpenDeploy can bring your PDQ Deploy packages across, from the free edition or Enterprise. Folders become package groups. Nothing in PDQ Deploy is changed.</p>
+
+        <h3>Reading packages from PDQ Deploy</h3>
+        <ol class="procedure">
+          <li>On the computer where PDQ Deploy is installed, choose <span class="ui">From PDQ</span> on the Packages screen.</li>
+          <li>Choose <span class="ui">Read from PDQ Deploy</span>. The console reads every package and folder straight from PDQ Deploy's database. PDQ Deploy can stay open.</li>
+          <li>If Windows only lets administrators read the database, you're asked once to approve a copy (a normal Windows administrator prompt).</li>
+          <li>Check the list. Each package is marked with what will happen to it (see below). Untick any you don't want.</li>
+          <li>Choose whether to <span class="ui">Copy installers into the packages</span>. Off, as in PDQ, installers stay on their shares and the server copies them when it deploys.</li>
+          <li>Choose what happens if a name is already taken: skip it, replace the one here, or keep both. Then choose <span class="ui">Import</span>.</li>
+        </ol>
+        <p>On a computer without PDQ Deploy, select packages or folders in PDQ Deploy, use <span class="ui">File &gt; Export</span>, then choose <span class="ui">Choose exported files...</span> and pick the <code>.xml</code> files.</p>
+
+        <h3>What the marks mean</h3>
+        <table>
+          <thead><tr><th scope="col">Mark</th><th scope="col">Meaning</th></tr></thead>
+          <tbody>
+            <tr><td>Ready</td><td>Comes across exactly.</td></tr>
+            <tr><td>Adjusted</td><td>Changed to work the same way here. Nothing to do. For example, MSI switches such as <code>/qn</code> are removed, because every MSI already runs silently.</td></tr>
+            <tr><td>Needs a look</td><td>Something has no equivalent: a PDQ Inventory collection condition, a Scan step, or <em>Run As</em> other than the deploy account. The notes say what.</td></tr>
+            <tr><td class="wrap">Can't reach installer</td><td>The server's deployment account can't read the installer. Give it read access to the share, then <span class="ui">Check again</span>.</td></tr>
+          </tbody>
+        </table>
+
+        <h3>How PDQ Deploy's settings come across</h3>
+        <table>
+          <thead><tr><th scope="col">PDQ Deploy</th><th scope="col">OpenDeploy</th></tr></thead>
+          <tbody>
+            <tr><td>Install step</td><td>Install step. <code>$(Repository)</code> becomes PDQ's repository folder, which you can change in the import window. <em>Include entire directory</em> becomes <span class="ui">Also copy everything in the installer's folder</span>.</td></tr>
+            <tr><td class="wrap">Command, PowerShell, File Copy, Reboot, Sleep, Message and Nested steps</td><td>The same kind of step.</td></tr>
+            <tr><td class="wrap">Success codes, error mode, enabled</td><td>The same, on the step.</td></tr>
+            <tr><td class="wrap">OS, logged-on user, file and registry conditions</td><td>The matching conditions.</td></tr>
+            <tr><td>Custom timeout</td><td>The package's timeout.</td></tr>
+            <tr><td>Folders</td><td>Package groups.</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Differences to know about</h3>
+        <ul>
+          <li>Deployments always run as the server's deployment account. There's no per-package <em>Run As</em>.</li>
+          <li>There's no scheduling yet. It's on the roadmap.</li>
+          <li>PDQ Inventory collections aren't available as targets. Use Active Directory OUs and groups, an LDAP filter, or a list of names.</li>
+        </ul>
+      </section>
+
+      <!-- 11 -->
+      <section class="chapter" id="export">
+        <h2>Exporting and importing</h2>
+        <p>Export packages and groups to one <code>.odpack</code> file, to move them to another OpenDeploy Server or keep as a backup.</p>
+        <ul>
+          <li><strong>Export:</strong> select packages or groups, choose <span class="ui">Export</span>, tick what to include, then <span class="ui">Export...</span>. Groups bring their packages, and packages bring any packages they run. With <span class="ui">Include installers and files</span> ticked, the file holds everything, including installers from shares, so it works on any server.</li>
+          <li><strong>Import:</strong> choose <span class="ui">Import</span> and pick an <code>.odpack</code> (or a PDQ Deploy <code>.xml</code> export). You see what's in it first, choose which packages to bring in, and what to do with names that are already taken.</li>
+        </ul>
+      </section>
+
+      <!-- 12 -->
+      <section class="chapter" id="command-line">
+        <h2>The command line</h2>
+        <p>The <code>opendeploy</code> command does most of what the console does, for scripts and scheduled tasks. Run <code>opendeploy help</code> for every command and option.</p>
+        <pre><code>opendeploy package list
+opendeploy library import 7zip.7zip Google.Chrome
+opendeploy deploy "7-Zip" PC01 PC02 --server
+opendeploy deploy "Google Chrome" --ad-ou "OU=Workstations,DC=contoso,DC=com" --server
+opendeploy deploy --group "New starter PC" PC01 --server
+opendeploy history</code></pre>
+        <h3>Choosing computers</h3>
+        <p>Give computer names after the package, and add any of these:</p>
+        <table>
+          <thead><tr><th scope="col">Option</th><th scope="col">Adds</th></tr></thead>
+          <tbody>
+            <tr><td><code>--file &lt;path&gt;</code></td><td>The computers listed in a file.</td></tr>
+            <tr><td><code>--ad-ou &lt;OU&gt;</code></td><td>The computers in an OU and its sub-OUs, by distinguished name.</td></tr>
+            <tr><td><code>--ad-group &lt;name&gt;</code></td><td>The members of a group, including nested groups.</td></tr>
+            <tr><td><code>--ad-filter &lt;LDAP&gt;</code></td><td>Narrows the Active Directory search, e.g. <code>"(name=LAB-*)"</code>.</td></tr>
+            <tr><td><code>--ad-all</code></td><td>Every enabled computer in the domain.</td></tr>
+          </tbody>
+        </table>
+        <p><code>opendeploy targets</code> with the same options shows which computers they select, without deploying.</p>
+
+        <h3>With or without the server</h3>
+        <p>With <code>--server</code>, the server runs the deployment as the deployment account and the command follows its progress. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop watching; the deployment carries on. Without <code>--server</code>, the command deploys itself, as you, so you need to be a local administrator on the computers.</p>
+      </section>
+
+      <!-- 13 -->
+      <section class="chapter" id="server">
+        <h2>Running the server</h2>
+        <p>The server is the <code>opendeploy-server</code> program. Run its commands in an administrator PowerShell window in its folder, <code>C:\Program Files\OpenDeploy</code>, then restart the <em>OpenDeploy</em> service for changes to take effect.</p>
+
+        <h3 id="server-access">Letting other people in</h3>
+        <pre><code>.\opendeploy-server allow "CONTOSO\IT Desktop Team"
+Restart-Service OpenDeploy</code></pre>
+        <p>You can add users or groups. The list is kept in <code>C:\ProgramData\OpenDeploy\server.json</code>. Anyone not on it is told who they signed in as, and how to be added.</p>
+
+        <h3>Consoles on other computers</h3>
+        <pre><code>.\opendeploy-server configure --network          # HTTPS on port 8455
+.\opendeploy-server configure --network 9000     # or another port
+.\opendeploy-server configure --no-network       # this computer only</code></pre>
+        <p>The installer opens the port in Windows Firewall. If you turn networking on later, open TCP 8455 yourself.</p>
+        <p>The server makes its own certificate the first time, valid for 10 years, and keeps it in the computer's certificate store under <em>Local Computer &gt; Personal</em>, named <em>OpenDeploy Server</em>. <code>.\opendeploy-server certificate</code> shows its fingerprint. If the server is rebuilt and the certificate changes, consoles say so and ask you to trust the new one through <span class="ui">Change server...</span>.</p>
+
+        <h3>Changing the deployment account</h3>
+        <ol class="procedure">
+          <li>In <span class="ui">Services</span>, open <em>OpenDeploy</em>, and on the <span class="ui">Log On</span> tab enter the new account and its password.</li>
+          <li>Give the new account what it needs: the <em>Log on as a service</em> right, write access to the data folder, and access to the server's certificate.
+            <pre><code>.\opendeploy-server configure --service-account CONTOSO\svc-opendeploy-new</code></pre></li>
+          <li>Restart the service.</li>
+        </ol>
+
+        <h3>Data and logs</h3>
+        <table>
+          <thead><tr><th scope="col">In C:\ProgramData\OpenDeploy</th><th scope="col">What's there</th></tr></thead>
+          <tbody>
+            <tr><td><code>Packages</code></td><td>One folder per package.</td></tr>
+            <tr><td><code>Groups</code></td><td>One file per package group.</td></tr>
+            <tr><td><code>History</code></td><td>One file per deployment.</td></tr>
+            <tr><td><code>Logs</code></td><td>The server's log, one file a day, kept for 30 days.</td></tr>
+          </tbody>
+        </table>
+        <p>To back up OpenDeploy, back up this folder. <span class="ui">Data folder</span> in the console opens it.</p>
+
+        <h3>Testing without the service</h3>
+        <p><code>.\opendeploy-server run</code> runs the server in the window, showing its log as it goes, instead of as a service. Stop the service first. <kbd>Ctrl</kbd>+<kbd>C</kbd> stops it.</p>
+      </section>
+
+      <!-- 14 -->
+      <section class="chapter" id="troubleshooting">
+        <h2>Troubleshooting</h2>
+        <dl class="faq">
+          <div>
+            <dt>Computers show as Offline, but they're switched on.</dt>
+            <dd>The server couldn't reach them on TCP port 445. Check that Windows Firewall on the computers allows <em>File and Printer Sharing</em> from the server, and that the name resolves to the right address (<code>Test-NetConnection PC01 -Port 445</code> on the server).</dd>
+          </div>
+          <div>
+            <dt>Deployments fail straight away with "access denied".</dt>
+            <dd>The deployment account isn't a local administrator on that computer, or <code>ADMIN$</code> is missing. Check the computer's Administrators group, and that <code>\\PC01\ADMIN$</code> opens when signed in as the account.</dd>
+          </div>
+          <div>
+            <dt>A package says it can't reach its installer.</dt>
+            <dd>The server reads installers on shares as the deployment account, not as you. Give that account read access to the share and the file.</dd>
+          </div>
+          <div>
+            <dt>An installer fails with exit code 1603, or hangs until it times out.</dt>
+            <dd>1603 is the general MSI failure. Every MSI step writes a full log in the job folder on the computer, which is kept if you tick <span class="ui">Leave the job folder</span>. An EXE that hangs is usually waiting for someone to click: check its silent switches. Installers run as SYSTEM with nobody to answer a prompt.</dd>
+          </div>
+          <div>
+            <dt>The console says it can't reach the OpenDeploy Server.</dt>
+            <dd>Check the OpenDeploy service is running on the server. From another computer, also check that network access is turned on and port 8455 is open in the server's firewall (<code>Test-NetConnection deploy01 -Port 8455</code>). <span class="ui">Try again</span> reconnects.</dd>
+          </div>
+          <div>
+            <dt>The console says I'm not allowed in.</dt>
+            <dd>Your account isn't on the server's list. Ask someone who is to run <code>opendeploy-server allow</code> for you or your group (see <a href="#server-access">Letting other people in</a>). On the server itself, try <span class="ui">Run as administrator</span>.</dd>
+          </div>
+          <div>
+            <dt>The console says the server's certificate has changed.</dt>
+            <dd>That's expected if the server was rebuilt or its certificate was replaced. Check the new fingerprint with <code>opendeploy-server certificate</code> on the server before you trust it. If nothing changed on the server, don't connect, and find out why.</dd>
+          </div>
+          <div>
+            <dt>Reading from PDQ Deploy asks for an administrator.</dt>
+            <dd>On some computers only administrators can read PDQ Deploy's database. Approve the prompt and the console takes a copy to read. Or export the packages from PDQ Deploy as <code>.xml</code> files and import those.</dd>
+          </div>
+          <div>
+            <dt>Something else.</dt>
+            <dd>Look in the server's log (<span class="ui">Data folder</span>, then <code>Logs</code>), then <a href="https://github.com/LukeHarrison1990/OpenDeploy/issues">report the problem on GitHub</a> with what you did, what happened, and the relevant part of the log.</dd>
+          </div>
+        </dl>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>OpenDeploy is free software under the <a href="https://github.com/LukeHarrison1990/OpenDeploy/blob/main/LICENSE">MIT licence</a>. It isn't affiliated with Microsoft or with PDQ.</p>
+      <p><a href="OpenDeploy-User-Guide.pdf">This guide as a PDF</a> &nbsp; <a href="https://github.com/LukeHarrison1990/OpenDeploy/issues">Report a problem</a></p>
+    </div>
+  </footer>
+
+  <script>
+    // Highlight the chapter you're reading in the contents.
+    (() => {
+      const links = new Map([...document.querySelectorAll(".toc a[href^='#']")].map((a) => [a.getAttribute("href").slice(1), a]));
+      if (!("IntersectionObserver" in window)) return;
+      const io = new IntersectionObserver((entries) => {
+        entries.filter((e) => e.isIntersecting).forEach((e) => {
+          links.forEach((a) => a.classList.remove("here"));
+          links.get(e.target.id)?.classList.add("here");
+        });
+      }, { rootMargin: "-20% 0px -70% 0px" });
+      document.querySelectorAll(".chapter").forEach((s) => io.observe(s));
+    })();
+  </script>
+</body>
+</html>

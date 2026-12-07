@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>OpenDeploy</title>
+  <rect width="256" height="256" rx="56" fill="#1E1B4B"/>
+  <path d="M100 128 C138 128 142 72 176 72 M100 128 L176 128 M100 128 C138 128 142 184 176 184"
+        fill="none" stroke="#6366F1" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="80" cy="128" r="24" fill="#A5B4FC"/>
+  <circle cx="188" cy="72" r="16" fill="#FFFFFF"/>
+  <circle cx="188" cy="128" r="16" fill="#FFFFFF"/>
+  <circle cx="188" cy="184" r="16" fill="#FFFFFF"/>
+</svg>

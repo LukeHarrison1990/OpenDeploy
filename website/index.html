@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenDeploy: free software deployment for Windows networks</title>
+  <meta name="description" content="OpenDeploy pushes installers to many Windows computers at once, with no agent to install on them. Free and open source, with a desktop console, multi-step packages and import from PDQ Deploy.">
+  <meta property="og:title" content="OpenDeploy">
+  <meta property="og:description" content="Free, open-source software deployment for Windows networks.">
+  <meta property="og:image" content="assets/logo-512.png">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/schibsted-grotesk-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/schibsted-grotesk-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/site.css">
+  <link rel="stylesheet" href="assets/home.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="assets/logo.svg" alt=""> OpenDeploy</a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#pdq">Switching from PDQ</a>
+        <a href="#install">Install</a>
+        <a href="guide/">User guide</a>
+        <a href="https://github.com/LukeHarrison1990/OpenDeploy">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-text">
+          <h1>Push software to every Windows PC on your network, from one console.</h1>
+          <p class="lede">OpenDeploy copies installers to your computers over the network, runs them silently, and shows you how each one went. There's nothing to install on the computers first. It's free and open source.</p>
+          <div class="actions">
+            <a class="button primary" href="https://github.com/LukeHarrison1990/OpenDeploy/releases/latest" data-download>
+              Download for Windows <small data-version></small>
+            </a>
+            <a class="button quiet" href="guide/">Read the user guide</a>
+          </div>
+          <p class="fineprint">MIT licence. The console and server run on Windows 10 and 11, and Windows Server 2016 or later.</p>
+        </div>
+
+        <figure class="results" aria-label="An example deployment of Google Chrome to twelve computers, sorted by status">
+          <div class="results-bar">
+            <div>
+              <strong>Google Chrome</strong>
+              <span>to Lab 3, 12 computers</span>
+            </div>
+            <button type="button" class="replay" data-replay hidden>Play again</button>
+          </div>
+          <div class="results-head" aria-hidden="true">
+            <span>Computer</span><span>Status</span><span>Step</span>
+          </div>
+          <ol class="results-rows" data-rows></ol>
+          <figcaption class="results-summary" data-summary aria-live="off"></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <h2 id="how-title">What happens when you deploy</h2>
+        <ol class="steps">
+          <li>
+            <h3>Copy</h3>
+            <p>The server copies a small runner and your package's files to each computer through its <code>ADMIN$</code> share, several computers at a time.</p>
+          </li>
+          <li>
+            <h3>Run</h3>
+            <p>A temporary service runs the package as SYSTEM. It checks the conditions, runs each step in order, and if a step restarts the computer, waits for it and carries on.</p>
+          </li>
+          <li>
+            <h3>Clean up and report</h3>
+            <p>Everything is removed again, and the console shows each computer's result, with every step's exit code and output.</p>
+          </li>
+        </ol>
+        <p class="how-note">No agent and no WinRM. The computers only need file sharing, which most domain networks already allow.</p>
+      </div>
+    </section>
+
+    <section class="features" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <h2 id="features-title">What it does</h2>
+        <dl class="feature-list">
+          <div>
+            <dt>Packages with real logic</dt>
+            <dd>Install, command, PowerShell, file copy, uninstall, restart, message and nested-package steps. Conditions on the whole package or on any step, success codes, timeouts, and carry-on-if-it-fails.</dd>
+          </div>
+          <div>
+            <dt>Start a package from an installer</dt>
+            <dd>Pick an <code>.msi</code> or <code>.exe</code> and the editor fills in the name, version and silent switches. It recognises Inno Setup, NSIS, InstallShield, WiX and Advanced Installer.</dd>
+          </div>
+          <div>
+            <dt>A package library that keeps up</dt>
+            <dd>Import apps from the WinGet community repository. OpenDeploy downloads the vendor's installer, checks its SHA256 hash, and skips computers that are already up to date.</dd>
+          </div>
+          <div>
+            <dt>Computers from Active Directory</dt>
+            <dd>Browse the domain's OUs and groups, or search it, and add a whole OU or group at once. Or type names, or load them from a file.</dd>
+          </div>
+          <div>
+            <dt>Groups of packages</dt>
+            <dd>Deploy everything a new starter's PC needs in one go, in order. If one package fails on a computer, the rest still run, and the console tells you which failed where.</dd>
+          </div>
+          <div>
+            <dt>Results you can follow live</dt>
+            <dd>Watch each computer as it goes, read each step's output, cancel a deployment, and redeploy to the computers that failed with one click.</dd>
+          </div>
+          <div>
+            <dt>Run the console anywhere</dt>
+            <dd>Use the console on the server, or on any technician's PC. It connects over HTTPS and signs in with your Windows account, so there are no extra passwords.</dd>
+          </div>
+          <div>
+            <dt>Plain files you can read</dt>
+            <dd>Each package is a folder with a <code>package.yaml</code> and its installers. Keep them in Git, compare versions, or edit them by hand.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="pdq" id="pdq" aria-labelledby="pdq-title">
+      <div class="wrap pdq-grid">
+        <div>
+          <h2 id="pdq-title">Coming from PDQ Deploy?</h2>
+          <p>OpenDeploy works the way you're used to: packages of steps, installers left on a share, deployments pushed over <code>ADMIN$</code>. <strong>From PDQ</strong> reads your packages straight from PDQ Deploy's database, from the free edition or Enterprise, and shows you what it found before anything is imported.</p>
+          <p><a href="guide/#pdq">Moving from PDQ Deploy, in the user guide</a></p>
+        </div>
+        <table class="mapping">
+          <caption>How PDQ Deploy packages come across</caption>
+          <thead><tr><th scope="col">In PDQ Deploy</th><th scope="col">In OpenDeploy</th></tr></thead>
+          <tbody>
+            <tr><td>Packages and their steps</td><td>The same steps, success codes and error settings</td></tr>
+            <tr><td>Folders</td><td>Package groups</td></tr>
+            <tr><td>Installers in <code>$(Repository)</code></td><td>Stay where they are, or copied in if you choose</td></tr>
+            <tr><td>OS, logged-on user and file conditions</td><td>Matching conditions</td></tr>
+            <tr><td>Anything without an equivalent</td><td>Marked <em>Needs a look</em> in the preview</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="install" id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <h2 id="install-title">Install it</h2>
+        <p class="install-lede">Download <code>OpenDeploy-&lt;version&gt;.msi</code> from the <a href="https://github.com/LukeHarrison1990/OpenDeploy/releases/latest">latest release</a> and run it as an administrator. After the licence, choose what this computer is for:</p>
+        <ul class="choices">
+          <li>
+            <h3>Console and Server</h3>
+            <p>One deployment server that you also work on. The usual choice to start with.</p>
+          </li>
+          <li>
+            <h3>Server only</h3>
+            <p>A server that runs deployments in the background, managed from consoles on other computers.</p>
+          </li>
+          <li>
+            <h3>Console only</h3>
+            <p>A technician's PC. Enter the server's name, and sign in with your own Windows account.</p>
+          </li>
+        </ul>
+        <p>The server deploys as an account you choose: a domain account that's a local administrator on the computers you deploy to. It doesn't need to be a domain admin. The installer checks the account and password before it installs anything.</p>
+        <p>The installer isn't code-signed yet, so Windows SmartScreen may say it's from an unknown publisher. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+        <p><a href="guide/#installing">Installing, step by step, in the user guide</a>, or download the <a href="guide/OpenDeploy-User-Guide.pdf">user guide as a PDF</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>OpenDeploy is free software under the <a href="https://github.com/LukeHarrison1990/OpenDeploy/blob/main/LICENSE">MIT licence</a>. It isn't affiliated with Microsoft or with PDQ.</p>
+      <p><a href="https://github.com/LukeHarrison1990/OpenDeploy/releases">Releases</a> &nbsp; <a href="https://github.com/LukeHarrison1990/OpenDeploy/issues">Report a problem</a> &nbsp; <a href="https://github.com/LukeHarrison1990/OpenDeploy">Source code</a></p>
+    </div>
+  </footer>
+
+  <script src="assets/home.js" defer></script>
+</body>
+</html>
