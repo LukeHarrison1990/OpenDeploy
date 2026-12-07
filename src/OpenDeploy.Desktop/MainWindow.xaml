@@ -26,6 +26,11 @@
                     <TextBlock Margin="0,6,0,0" FontSize="11">
                         <Hyperlink Command="{Binding ChangeServerCommand}" Foreground="#A5B4FC">Change server...</Hyperlink>
                     </TextBlock>
+                    <Rectangle Height="1" Fill="#3B3780" Margin="0,12,0,10"/>
+                    <TextBlock Text="{Binding Updates.VersionText}" Foreground="{StaticResource SidebarMuted}" FontSize="11"/>
+                    <TextBlock Margin="0,4,0,0" FontSize="11">
+                        <Hyperlink Command="{Binding Updates.CheckCommand}" Foreground="#A5B4FC">Check for updates...</Hyperlink>
+                    </TextBlock>
                 </StackPanel>
                 <StackPanel>
                     <RadioButton Style="{StaticResource Nav}" Tag="&#xE7B8;" Content="Packages" IsChecked="{Binding ShowPackages}"/>
@@ -90,6 +95,31 @@
                 <StackPanel>
                     <TextBlock Text="Can't reach the OpenDeploy Server" FontWeight="SemiBold"/>
                     <TextBlock Text="{Binding Session.ConnectionError}" Style="{StaticResource MutedText}"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- A new OpenDeploy release -->
+        <Border DockPanel.Dock="Top" Margin="16,12,16,0" Padding="12,8" CornerRadius="6" BorderThickness="1"
+                Background="{StaticResource AccentLight}" BorderBrush="#C7CCF7"
+                Visibility="{Binding Updates.ShowBanner, Converter={StaticResource Visible}}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button Content="Install update" Style="{StaticResource Primary}" Command="{Binding Updates.InstallCommand}" Margin="12,0,0,0"
+                            Visibility="{Binding Updates.CanInstall, Converter={StaticResource Visible}}"
+                            ToolTip="Download the installer from GitHub, check it, and run it"/>
+                    <Button Content="What's new" Command="{Binding Updates.ReleaseNotesCommand}" Margin="8,0,0,0"
+                            ToolTip="Open the release page on GitHub"/>
+                    <Button Content="Skip this version" Command="{Binding Updates.SkipCommand}" Margin="8,0,0,0"
+                            ToolTip="Don't mention this version again (Check for updates in the sidebar still finds it)"/>
+                    <Button Style="{StaticResource IconButton}" Content="&#xE711;" Command="{Binding Updates.DismissCommand}" ToolTip="Not now"/>
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Left" Text="&#xE896;" Style="{StaticResource Icon}" Foreground="{StaticResource Accent}" Margin="0,1,10,0" VerticalAlignment="Top"/>
+                <StackPanel>
+                    <TextBlock Text="{Binding Updates.Title}" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding Updates.Text}" TextWrapping="Wrap" Foreground="{StaticResource Ink}" LineHeight="18"/>
+                    <TextBlock Text="{Binding Updates.ProgressText}" Style="{StaticResource MutedText}" Margin="0,4,0,0"
+                               Visibility="{Binding Updates.IsWorking, Converter={StaticResource Visible}}"/>
                 </StackPanel>
             </DockPanel>
         </Border>

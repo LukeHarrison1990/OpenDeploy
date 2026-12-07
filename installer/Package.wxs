@@ -6,6 +6,7 @@
     msiexec /i OpenDeploy-0.1.0.msi /qn ADDLOCAL=Server SERVICEACCOUNT=CONTOSO\svc-opendeploy SERVICEPASSWORD=...
   or the console only, connecting to a server elsewhere:
     msiexec /i OpenDeploy-0.1.0.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01
+  Add UPDATECHECK=0 to stop the console checking GitHub for new releases by itself.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util"
@@ -44,6 +45,11 @@
     <!-- Console only: the server's computer. -->
     <Property Id="CONSOLESERVER" Secure="yes">
       <RegistrySearch Id="PreviousConsoleServer" Root="HKLM" Key="SOFTWARE\OpenDeploy" Name="ConsoleServer" Type="raw" />
+    </Property>
+
+    <!-- The console checks GitHub for new releases unless this is 0 (remembered for upgrades). -->
+    <Property Id="UPDATECHECK" Value="1" Secure="yes">
+      <RegistrySearch Id="PreviousUpdateCheck" Root="HKLM" Key="SOFTWARE\OpenDeploy" Name="CheckForUpdates" Type="raw" />
     </Property>
 
     <!-- A service installed by hand with "opendeploy-server install", before there was an installer. -->
@@ -91,6 +97,9 @@
           <Shortcut Id="ConsoleShortcut" Directory="ProgramMenuFolder" Name="OpenDeploy Console" WorkingDirectory="INSTALLFOLDER"
                     Icon="OpenDeploy.ico" Description="Deploy software to computers on your network" Advertise="yes" />
         </File>
+      </Component>
+      <Component Id="NoUpdateCheck" Directory="INSTALLFOLDER" Condition='UPDATECHECK = "0"'>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\OpenDeploy" Name="CheckForUpdates" Value="0" Type="string" KeyPath="yes" />
       </Component>
       <Component Id="ConsoleServer" Directory="INSTALLFOLDER" Condition="CONSOLESERVER">
         <RegistryValue Root="HKLM" Key="SOFTWARE\OpenDeploy" Name="ConsoleServer" Value="[CONSOLESERVER]" Type="string" KeyPath="yes" />

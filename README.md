@@ -33,7 +33,9 @@ The server and the console need Windows 10 or 11, or Windows Server 2016 or late
 
 For the server, enter the account it deploys as: a domain account that's a local administrator on the computers you deploy to (see [the server](docs/server.md)). The installer checks the account and password before going on. Leave **Let consoles on other computers connect** ticked if you'll use the console from other PCs. Then open **OpenDeploy Console** from the Start menu. A console on another PC asks for the server's name the first time, and asks you to trust the server's certificate.
 
-The installer isn't code-signed yet, so Windows SmartScreen may say it's from an unknown publisher: choose **More info**, then **Run anyway**. To install without the dialogs, for example from a script, see [the server](docs/server.md#installing).
+The installer isn't code-signed yet, so Windows SmartScreen may say it's from an unknown publisher: choose **More info**, then **Run anyway**.
+
+**Updating.** The console checks GitHub for a new release when it opens and once a day. When there is one, **Install update** downloads the installer, checks it against the SHA-256 checksum GitHub publishes, and runs it; the server on the same computer is updated too. A server on another computer is updated by running the new installer there. Install with `UPDATECHECK=0`, or set `CheckForUpdates` to `0` under `HKLM\SOFTWARE\OpenDeploy`, to turn the automatic check off. To install without the dialogs, for example from a script, see [the server](docs/server.md#installing).
 
 **Without installing.** The release also has `OpenDeploy-<version>-win-x64.zip`. Unzip it somewhere permanent, such as `C:\Program Files\OpenDeploy`, then, as an administrator:
 

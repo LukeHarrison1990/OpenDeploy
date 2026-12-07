@@ -24,6 +24,7 @@ public sealed class MainViewModel : ObservableObject
         Packages = new PackagesViewModel(session, DeployAsync);
         Library = new LibraryViewModel(session, RefreshPackagesAsync);
         Deployments = new DeploymentsViewModel(session, DeployAsync);
+        Updates = new UpdatesViewModel(session);
         RefreshCommand = new AsyncCommand(RefreshAsync);
         DeployCommand = new AsyncCommand(() => _screen == Screen.Packages && Packages.Selected is not null
             ? Packages.DeployCommand.ExecuteAsync()
@@ -49,6 +50,9 @@ public sealed class MainViewModel : ObservableObject
     public LibraryViewModel Library { get; }
 
     public DeploymentsViewModel Deployments { get; }
+
+    /// <summary>New OpenDeploy releases, for the banner and the sidebar.</summary>
+    public UpdatesViewModel Updates { get; }
 
     public AsyncCommand RefreshCommand { get; }
 
@@ -128,12 +132,20 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>
     /// Loads everything when the window opens. With no server on this computer and none chosen yet,
-    /// asks for one first.
+    /// asks for one first. Then looks for a new OpenDeploy release.
     /// </summary>
-    public Task StartAsync() =>
-        Session.Connections is { HasLocalServer: false } c && c.Load().Server is null
-            ? ChooseServerAsync(firstRun: true)
-            : RefreshAsync();
+    public async Task StartAsync()
+    {
+        if (Session.Connections is { HasLocalServer: false } c && c.Load().Server is null)
+        {
+            await ChooseServerAsync(firstRun: true).ConfigureAwait(true);
+        }
+        else
+        {
+            await RefreshAsync().ConfigureAwait(true);
+        }
+        await Updates.CheckIfDueAsync().ConfigureAwait(true);
+    }
 
     private async Task ChooseServerAsync(bool firstRun)
     {
@@ -165,6 +177,7 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Called every few seconds by the window's timer.</summary>
     public async Task TickAsync()
     {
+        await Updates.CheckIfDueAsync().ConfigureAwait(true);
         if (!Session.IsConnected)
         {
             // Quietly reconnect when the service comes back.

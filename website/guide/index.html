@@ -145,15 +145,28 @@
         <p>To install from a script or with software deployment (including OpenDeploy itself), run <code>msiexec</code> with properties instead of answering the pages:</p>
         <pre><code>msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Server SERVICEACCOUNT=CONTOSO\svc-opendeploy SERVICEPASSWORD=...
 msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</code></pre>
-        <p>For both parts, use <code>ADDLOCAL=Console,Server</code>. Add <code>NETWORK=0</code> to keep the server to its own computer, or <code>NETWORKPORT=9000</code> to use another port.</p>
+        <p>For both parts, use <code>ADDLOCAL=Console,Server</code>. Add <code>NETWORK=0</code> to keep the server to its own computer, <code>NETWORKPORT=9000</code> to use another port, or <code>UPDATECHECK=0</code> to stop the console checking for new versions by itself.</p>
 
         <h3>Installing from the zip</h3>
         <p>Each release also has <code>OpenDeploy-&lt;version&gt;-win-x64.zip</code>, if you'd rather not use an installer. Unzip it somewhere permanent, such as <code>C:\Program Files\OpenDeploy</code>, then in an administrator PowerShell window in that folder:</p>
         <pre><code>.\opendeploy-server install --account CONTOSO\svc-opendeploy --network
 .\OpenDeployConsole</code></pre>
 
-        <h3>Upgrading</h3>
-        <p>Run the new MSI. It replaces the old version and keeps your packages, groups and history. It asks for the deployment account's password again, because the password isn't stored anywhere.</p>
+        <h3 id="updating">Updating OpenDeploy</h3>
+        <p>The console checks GitHub for a new release when it opens, and once a day while it stays open. When there is one, a banner at the top of the console says so:</p>
+        <ul>
+          <li><span class="ui">Install update</span> downloads the new installer, checks it against the SHA-256 checksum GitHub publishes for it, and runs it. The console closes while it installs; open it again from the Start menu afterwards.</li>
+          <li><span class="ui">What's new</span> opens the release page, with the list of changes.</li>
+          <li><span class="ui">Skip this version</span> stops the banner coming back for this release. You're told about the next one.</li>
+          <li>The cross hides the banner until the console next opens.</li>
+        </ul>
+        <p>To check straight away, use <span class="ui">Check for updates...</span> at the bottom of the sidebar, under the console's version. It also brings back a version you skipped.</p>
+        <p>If the OpenDeploy Server is on the same computer, the installer updates it too. It asks for the deployment account's password again, because the password isn't stored anywhere, and it stops the service while it installs, so any deployments still running are stopped. The console warns you about both first.</p>
+        <p>A server on another computer isn't updated from your console. When it's older than the latest release, the banner says so: run the new installer on that computer. You can also update by hand at any time: download the new MSI from the <a href="https://github.com/LukeHarrison1990/OpenDeploy/releases/latest">releases page</a> and run it. Either way, your packages, groups and history are kept.</p>
+
+        <h4>Turning the automatic check off</h4>
+        <p>To stop consoles checking by themselves, for example on a network without internet access, install with <code>UPDATECHECK=0</code>, or set the registry value <code>CheckForUpdates</code> to <code>0</code> under <code>HKLM\SOFTWARE\OpenDeploy</code> (for the computer, for example with Group Policy) or <code>HKCU\SOFTWARE\OpenDeploy</code> (for one user). <span class="ui">Check for updates...</span> still works when someone uses it.</p>
+        <p>The check is one request to GitHub's public API for the latest release. Nothing about your network, computers or packages is sent.</p>
 
         <h3>Uninstalling</h3>
         <p>Remove OpenDeploy from <span class="ui">Settings &gt; Apps</span>. Your packages and history stay in <code>C:\ProgramData\OpenDeploy</code>; delete that folder if you don't need them.</p>
@@ -215,7 +228,7 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
 
         <h3>Finding your way around</h3>
         <ul>
-          <li><strong>The sidebar</strong> switches between the three screens: <span class="ui">Packages</span>, <span class="ui">Package Library</span> and <span class="ui">Deployments</span>. While deployments are running, a badge under <span class="ui">Deployments</span> says how many. At the bottom are the server you're connected to and <span class="ui">Change server...</span>.</li>
+          <li><strong>The sidebar</strong> switches between the three screens: <span class="ui">Packages</span>, <span class="ui">Package Library</span> and <span class="ui">Deployments</span>. While deployments are running, a badge under <span class="ui">Deployments</span> says how many. At the bottom are the server you're connected to and <span class="ui">Change server...</span>, then the console's version and <span class="ui">Check for updates...</span>.</li>
           <li><strong>The toolbar</strong> has <span class="ui">Deploy</span> (<kbd>Ctrl</kbd>+<kbd>D</kbd>), the package commands, <span class="ui">Refresh</span> (<kbd>F5</kbd>), <span class="ui">Data folder</span> (where the server keeps packages, history and logs) and <span class="ui">Help</span>.</li>
           <li><strong>The status bar</strong> shows what the console is doing, and the server's data folder.</li>
         </ul>
@@ -577,6 +590,10 @@ Restart-Service OpenDeploy</code></pre>
           <div>
             <dt>The console says the server's certificate has changed.</dt>
             <dd>That's expected if the server was rebuilt or its certificate was replaced. Check the new fingerprint with <code>opendeploy-server certificate</code> on the server before you trust it. If nothing changed on the server, don't connect, and find out why.</dd>
+          </div>
+          <div>
+            <dt>The update check or download fails.</dt>
+            <dd>The console needs to reach <code>api.github.com</code> to check, and GitHub's download servers to fetch the installer, through the computer's proxy settings. If your network blocks them, download the MSI from the releases page on another computer and run it, and turn the automatic check off (see <a href="#updating">Updating OpenDeploy</a>). If the message says the download doesn't match its checksum, it was damaged or changed on the way, and wasn't kept: try again.</dd>
           </div>
           <div>
             <dt>Reading from PDQ Deploy asks for an administrator.</dt>

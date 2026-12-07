@@ -54,6 +54,7 @@ public partial class App : Application
             InstallerReader = new WindowsInstallerDetails(),
             PdqDeploy = new PdqDeployLocal(),
             Connections = testEndpoint is null ? connections : null,
+            Updater = testEndpoint is null ? new Updater() : null,
         };
         session.UseRemembered(remembered.Server);
         Exit += (_, _) => (session.Server as IDisposable)?.Dispose();

@@ -55,6 +55,9 @@ public sealed class Session(IOpenDeployServer server, IUserInterface ui) : Obser
     /// <summary>Reads MSI and EXE details on this computer (the Windows app sets it; null elsewhere).</summary>
     public OpenDeploy.Core.Packages.IInstallerDetailsReader? InstallerReader { get; set; }
 
+    /// <summary>Checks GitHub for new OpenDeploy releases and installs them (the Windows app sets it; null in tests).</summary>
+    public IUpdater? Updater { get; set; }
+
     /// <summary>PDQ Deploy on this computer, for importing its packages (null if not available).</summary>
     public IPdqDeploy? PdqDeploy { get; set; }
 

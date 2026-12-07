@@ -11,7 +11,7 @@ msiexec /i OpenDeploy-0.1.0.msi /qn ADDLOCAL=Server SERVICEACCOUNT=CONTOSO\svc-d
 msiexec /i OpenDeploy-0.1.0.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01
 ```
 
-Add `NETWORK=0` to keep the server to this computer, or `NETWORKPORT=9000` for another port. Upgrading asks for the account's password again (it isn't stored). A service installed by hand before is replaced.
+Add `NETWORK=0` to keep the server to this computer, `NETWORKPORT=9000` for another port, or `UPDATECHECK=0` to stop the console checking GitHub for new releases by itself. Upgrading asks for the account's password again (it isn't stored). A service installed by hand before is replaced.
 
 Without the installer, run as administrator, from the folder that holds `opendeploy-server.exe` and the `runners` folder:
 
