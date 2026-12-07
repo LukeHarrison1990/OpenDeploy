@@ -25,7 +25,7 @@ public partial class DirectoryWindow : Window
             return;
         }
         // The item clicked, unless it was its expand arrow.
-        for (var element = e.OriginalSource as DependencyObject; element is not null && element != sender; element = Parent(element))
+        for (var element = e.OriginalSource as DependencyObject; element is not null && element != sender; element = ParentOf(element))
         {
             if (element is ToggleButton)
             {
@@ -46,7 +46,7 @@ public partial class DirectoryWindow : Window
         }
     }
 
-    private static DependencyObject? Parent(DependencyObject element) =>
+    private static DependencyObject? ParentOf(DependencyObject element) =>
         element is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
 
     // Double-click adds from the left...
