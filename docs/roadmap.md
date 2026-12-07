@@ -16,4 +16,3 @@
 | 4+. Code signing | Sign the programs and installer, so Windows SmartScreen knows the publisher | Planned |
 | 5. Later | Scheduling and retrying offline computers (with history moving to SQLite), email reports, MSIX installers, then a PXE boot server | Planned |
 
-The [PowerShell prototype](../prototype/powershell) has a working GUI for stage 3 already and stays usable until the C# versions replace it.

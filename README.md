@@ -61,7 +61,7 @@ opendeploy history
 
 With `--server`, the server deploys as its own account and the deployment keeps going if you close the terminal. Without it, the command line deploys as you, so you need to be a local administrator on the computers.
 
-Packages are kept in `C:\ProgramData\OpenDeploy\Packages`, the same place the PowerShell prototype uses, and deployment history in `History` beside it, in the same format. Set `OPENDEPLOY_ROOT` or pass `--root` to use another folder.
+Packages are kept in `C:\ProgramData\OpenDeploy\Packages`, and deployment history in `History` beside it. Packages and history from the earlier PowerShell prototype are read as they are. Set `OPENDEPLOY_ROOT` or pass `--root` to use another folder.
 
 ## Repository layout
 
@@ -84,7 +84,6 @@ Packages are kept in `C:\ProgramData\OpenDeploy\Packages`, the same place the Po
 | `installer` | The MSI installer (WiX): licence, setup type, service account and console server pages |
 | `assets` | The logo (SVG) and the Windows icon |
 | `website` | The website and user guide, published to GitHub Pages; `website/tools` makes the guide's PDF |
-| `prototype/powershell` | The working PowerShell prototype (engine and GUI), kept as a reference |
 | `docs` | [Architecture](docs/architecture.md), [package format](docs/package-format.md), [package library](docs/package-library.md), [server](docs/server.md), [roadmap](docs/roadmap.md) |
 
 ## Building

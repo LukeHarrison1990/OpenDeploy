@@ -1,6 +1,6 @@
 # Architecture
 
-OpenDeploy is split into parts that each do one job. All of them work today; the console's package editor is still being ported from the [PowerShell prototype](../prototype/powershell).
+OpenDeploy is split into parts that each do one job.
 
 ```
                  ┌──────────────────────┐
@@ -35,7 +35,7 @@ OpenDeploy is split into parts that each do one job. All of them work today; the
 
 ## How a deployment works
 
-The C# engine keeps the design the prototype proved.
+The C# engine keeps the design the original PowerShell prototype proved. (The prototype was removed from the repository once the C# console replaced it; it's still in the Git history.)
 
 1. **Expand** the package: nested packages are flattened into one list of steps, each carrying the conditions it inherits (`PackageExpander`).
 2. **Check** the target is reachable on TCP 445.
