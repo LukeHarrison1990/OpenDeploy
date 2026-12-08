@@ -14,7 +14,12 @@
   <Package Name="OpenDeploy" Manufacturer="OpenDeploy" Version="$(var.Version)"
            UpgradeCode="6A4C3E2B-5B1D-4F7E-9C2A-0D8E4B7F1A35" Scope="perMachine" Compressed="yes">
 
-    <MajorUpgrade DowngradeErrorMessage="A newer version of OpenDeploy is already installed." />
+    <!--
+      Upgrades install the new version first, then remove the old one. Files and shortcuts both
+      versions share are kept rather than deleted and put back, so a Start menu or taskbar pin on
+      "OpenDeploy Console" survives the upgrade (Windows drops a pin when its shortcut is deleted).
+    -->
+    <MajorUpgrade Schedule="afterInstallExecute" DowngradeErrorMessage="A newer version of OpenDeploy is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="OpenDeploy.ico" SourceFile="$(var.Assets)\opendeploy.ico" />
