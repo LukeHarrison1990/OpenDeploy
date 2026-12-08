@@ -19,7 +19,7 @@ public sealed class PackageEditingTests : IDisposable
         Steps = [new PackageStep { Name = "Install", Type = StepTypes.Install, File = "setup.msi" }],
     };
 
-    private static Stream Bytes(string text) => new MemoryStream(Encoding.UTF8.GetBytes(text));
+    private static MemoryStream Bytes(string text) => new MemoryStream(Encoding.UTF8.GetBytes(text));
 
     [Fact]
     public void Saves_a_new_package_and_refuses_duplicates()
