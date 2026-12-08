@@ -6,7 +6,7 @@ Free, open-source software deployment for Windows networks. Push installers to m
 
 **[Website](https://lukeharrison1990.github.io/OpenDeploy/)** and **[user guide](https://lukeharrison1990.github.io/OpenDeploy/guide/)** (also as a [PDF](https://lukeharrison1990.github.io/OpenDeploy/guide/OpenDeploy-User-Guide.pdf)).
 
-> **Status: v0.1, the first release.** Packages and the package editor, package folders, the package library, importing from PDQ Deploy, deploying to computers (by name, from a file or from Active Directory), the background server, the desktop console (on the server or on another computer) and the installer all work. It's early software: try it on a few computers before you rely on it. See the [roadmap](docs/roadmap.md) for what's next.
+> **Status: v0.5, early releases.** Packages and the package editor, package folders, the package library, importing from PDQ Deploy, deploying to computers (by name, from a file or from Active Directory), the background server, the desktop console (on the server or on another computer) and the installer all work. It's early software: try it on a few computers before you rely on it. See the [roadmap](docs/roadmap.md) for what's next.
 
 ## What it does
 

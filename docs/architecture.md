@@ -30,8 +30,8 @@ OpenDeploy is split into parts that each do one job.
 | `OpenDeploy.Server` | Done | `opendeploy-server.exe`, a Windows service hosting the engine. Runs deployments as its own account, keeps live state for the API, saves history. Listens on the local named pipe `\\.\pipe\OpenDeploy` and, if turned on, on HTTPS port 8455 for consoles on other computers (Windows sign-in, the server's own certificate). Either way it's open to administrators, the service account and accounts listed in `server.json`. See [server.md](server.md). |
 | `OpenDeploy.Client` | Done | The API's message types and a client over the named pipe or HTTPS, for the console and the command line. |
 | `OpenDeploy.Presentation` | Done | The console's screens as view models: packages, library, deployments, the deploy and Active Directory dialogs. No WPF, so they're tested on any platform against a simulated server. |
-| `OpenDeploy.Desktop` | Testing | `OpenDeployConsole.exe`, the WPF views over Presentation. Talks only to the server, so later it can manage a server on another machine. Reads MSI and EXE details itself (with Windows' msi.dll), so installers are inspected before they're uploaded. |
-| Installer | Planned | MSI built with the WiX Toolset; installs the server and console. |
+| `OpenDeploy.Desktop` | Done | `OpenDeployConsole.exe`, the WPF views over Presentation. Talks only to the server, on the same computer or another one. Reads MSI and EXE details itself (with Windows' msi.dll), so installers are inspected before they're uploaded. |
+| Installer | Done | MSI built with the WiX Toolset: console, server or both; checks the service account; adds the firewall rule; upgrades keep settings and Start menu pins. The console installs new releases itself. |
 
 ## How a deployment works
 
