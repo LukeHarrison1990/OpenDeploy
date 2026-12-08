@@ -351,6 +351,9 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
           <li><strong>To deploy packages from different folders</strong> together, select them all and choose <span class="ui">Deploy</span>, or add them in the Deploy window.</li>
         </ul>
 
+        <h3>Sorting the list</h3>
+        <p>Click a column heading (<span class="ui">Name</span>, <span class="ui">Version</span>, <span class="ui">Steps</span>, <span class="ui">Source</span>, <span class="ui">Updated</span> or <span class="ui">Description</span>) to sort by it, and again to sort the other way. A third click puts the list back in folder order. Packages are sorted within each folder, and folders stay above packages. Sorting only changes what you see: a folder always deploys in its own order. While the list is sorted, <span class="ui">Move up</span> and <span class="ui">Move down</span> are off, and dropping onto a package puts what you drag at the end of its folder.</p>
+
         <h3>Renaming and deleting folders</h3>
         <p>Select a folder and choose <span class="ui">Edit</span>, or right-click and choose <span class="ui">Folder settings...</span>, to rename it, describe it, put its packages in order, and choose what happens when one fails. Adding a package there takes it out of the folder it was in.</p>
         <p>Deleting a folder doesn't delete anything in it: its packages and folders move up into the folder it was in, or to the top level.</p>

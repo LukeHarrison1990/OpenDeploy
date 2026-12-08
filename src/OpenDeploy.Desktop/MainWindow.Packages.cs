@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -98,7 +99,7 @@ public partial class MainWindow
         var target = RowAt(e.OriginalSource);
         var ok = dragged is not null && Packages.CanDrop(dragged, target);
         e.Effects = ok ? DragDropEffects.Move : DragDropEffects.None;
-        MarkDrop(ok ? target : null, ok && target is PackageRow { Folder: not null });
+        MarkDrop(ok ? target : null, ok && target is PackageRow { Folder: not null } && Packages.SortColumn is null);
         AutoScroll(e);
         e.Handled = true;
     }
@@ -115,6 +116,21 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// Clicking a column heading sorts within each folder (the view model does it, so folders
+    /// stay above their packages); the third click goes back to folder order.
+    /// </summary>
+    private void Packages_Sorting(object sender, DataGridSortingEventArgs e)
+    {
+        e.Handled = true;
+        Packages.Sort(e.Column.SortMemberPath);
+        foreach (var column in PackageGrid.Columns)
+        {
+            column.SortDirection = column.SortMemberPath != Packages.SortColumn ? null
+                : Packages.SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending;
+        }
+    }
+
     /// <summary>Shows where a drop would land: into a folder, or just above a package in a folder.</summary>
     private void MarkDrop(PackageListRow? target, bool before)
     {
@@ -126,7 +142,7 @@ public partial class MainWindow
         _dropMarked = target;
         if (target is not null)
         {
-            target.IsDropTarget = !before && target is FolderRow;
+            target.IsDropTarget = !before && target is FolderRow or PackageRow { Folder: not null };
             target.IsDropBefore = before;
         }
     }

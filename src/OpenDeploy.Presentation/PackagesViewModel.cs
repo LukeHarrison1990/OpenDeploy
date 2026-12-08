@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using OpenDeploy.Client;
+using OpenDeploy.Core.Common;
 
 namespace OpenDeploy.Presentation;
 
@@ -199,9 +200,93 @@ public sealed class PackagesViewModel : ObservableObject
         get
         {
             var total = Format.Count(_packages.Count, "package") + (_groups.Count > 0 ? ", " + Format.Count(_groups.Count, "folder") : string.Empty);
-            return _filter.Trim().Length == 0 ? total : $"{Items.Count(r => r is PackageRow)} found of {total}";
+            var text = _filter.Trim().Length == 0 ? total : $"{Items.Count(r => r is PackageRow)} found of {total}";
+            return SortColumn is null ? text : $"{text}, sorted by {SortColumn}";
         }
     }
+
+    // ---- Sorting ----
+
+    /// <summary>The column the list is sorted by (Name, Version, Steps, Source, Updated, Description), or null for folder order.</summary>
+    public string? SortColumn { get; private set; }
+
+    public bool SortDescending { get; private set; }
+
+    /// <summary>
+    /// Clicking a column heading: sorts by it, then the other way, then goes back to folder
+    /// order (the order folders deploy in). Sorting happens within each folder; folders stay
+    /// above packages. Deploying a folder always uses the folder's own order.
+    /// </summary>
+    public void Sort(string column)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(column);
+        if (!SortColumns.Contains(column))
+        {
+            return;
+        }
+        if (!string.Equals(SortColumn, column, StringComparison.Ordinal))
+        {
+            (SortColumn, SortDescending) = (column, false);
+        }
+        else if (!SortDescending)
+        {
+            SortDescending = true;
+        }
+        else
+        {
+            (SortColumn, SortDescending) = (null, false);
+        }
+        OnPropertyChanged(nameof(SortColumn));
+        OnPropertyChanged(nameof(SortDescending));
+        Rebuild();
+    }
+
+    private static readonly string[] SortColumns = ["Name", "Version", "Steps", "Source", "Updated", "Description"];
+
+    /// <summary>Puts packages in the chosen order; empty values always go last.</summary>
+    private IEnumerable<PackageSummary> Sorted(IEnumerable<PackageSummary> packages)
+    {
+        if (SortColumn is null)
+        {
+            return packages;
+        }
+        var key = SortColumn switch
+        {
+            "Version" => (Func<PackageSummary, string?>)(p => p.Version),
+            "Source" => p => string.IsNullOrEmpty(p.WinGetId) ? "Your package" : $"Library ({p.WinGetId})",
+            "Updated" => p => p.Updated,
+            "Description" => p => p.Description,
+            _ => p => p.Name,
+        };
+        IComparer<string?> compare = SortColumn == "Version" ? VersionComparer.Instance : StringComparer.CurrentCultureIgnoreCase;
+        var direction = SortDescending ? -1 : 1;
+        var list = packages.ToList();
+        var order = Comparer<PackageSummary>.Create((a, b) =>
+        {
+            int c;
+            if (SortColumn == "Steps")
+            {
+                c = a.Steps.CompareTo(b.Steps);
+            }
+            else
+            {
+                var (x, y) = (key(a), key(b));
+                if (string.IsNullOrEmpty(x) || string.IsNullOrEmpty(y))
+                {
+                    c = string.IsNullOrEmpty(x) == string.IsNullOrEmpty(y) ? 0 : string.IsNullOrEmpty(x) ? 1 : -1;
+                    return c != 0 ? c : Names.Compare(a.Name, b.Name);
+                }
+                c = compare.Compare(x, y);
+            }
+            return c != 0 ? c * direction : Names.Compare(a.Name, b.Name);
+        });
+        list.Sort(order);
+        return list;
+    }
+
+    /// <summary>Folders by name, the other way round when sorted by name the other way.</summary>
+    private IEnumerable<GroupView> SortedFolders(IEnumerable<GroupView> folders) =>
+        SortColumn == "Name" && SortDescending ? folders.OrderByDescending(f => f.Name, Names) : folders;
 
     public bool HasPreview => _selected is not null && (_detail is not null || _selected is FolderRow);
 
@@ -328,25 +413,24 @@ public sealed class PackagesViewModel : ObservableObject
             {
                 return;
             }
-            foreach (var child in FolderTree.Children(_groups, f.Name))
+            foreach (var child in SortedFolders(FolderTree.Children(_groups, f.Name)))
             {
                 AddFolder(child, depth + 1, seen);
             }
-            foreach (var name in f.Packages)
+            var inFolder = f.Packages.Where(byName.ContainsKey).Select(n => byName[n])
+                .Where(p => !filtering || Matches(p) || words.All(w => f.Name.Contains(w, StringComparison.OrdinalIgnoreCase)));
+            foreach (var p in Sorted(inFolder))
             {
-                if (byName.TryGetValue(name, out var p) && (!filtering || Matches(p) || words.All(w => f.Name.Contains(w, StringComparison.OrdinalIgnoreCase))))
-                {
-                    rows.Add(new PackageRow(p, depth + 1, f.Name));
-                }
+                rows.Add(new PackageRow(p, depth + 1, f.Name));
             }
         }
 
         var visited = new HashSet<string>(Names);
-        foreach (var f in FolderTree.Children(_groups, null))
+        foreach (var f in SortedFolders(FolderTree.Children(_groups, null)))
         {
             AddFolder(f, 0, visited);
         }
-        rows.AddRange(_packages.Where(p => !placed.Contains(p.Name) && (!filtering || Matches(p))).Select(p => new PackageRow(p, 0, null)));
+        rows.AddRange(Sorted(_packages.Where(p => !placed.Contains(p.Name) && (!filtering || Matches(p)))).Select(p => new PackageRow(p, 0, null)));
 
         Items.Clear();
         foreach (var row in rows)
@@ -430,7 +514,8 @@ public sealed class PackagesViewModel : ObservableObject
             return;
         }
         var into = DropFolder(target);
-        var before = target is PackageRow p && into is not null ? p.Name : null;
+        // Dropping onto a package puts things above it, which only means something in folder order.
+        var before = target is PackageRow p && into is not null && SortColumn is null ? p.Name : null;
         await MoveAsync(dragged, into, before).ConfigureAwait(true);
     }
 
@@ -465,7 +550,7 @@ public sealed class PackagesViewModel : ObservableObject
 
     private bool CanReorder(int direction)
     {
-        if (_selected is not PackageRow { Folder: { } folder } p || !_session.IsConnected)
+        if (_selected is not PackageRow { Folder: { } folder } p || !_session.IsConnected || SortColumn is not null)
         {
             return false;
         }

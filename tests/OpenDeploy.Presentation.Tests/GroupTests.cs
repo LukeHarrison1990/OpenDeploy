@@ -172,6 +172,67 @@ public sealed class FolderTreeTests
     }
 
     [Fact]
+    public async Task Column_headings_sort_within_each_folder_then_go_back_to_folder_order()
+    {
+        _server.GroupList.Add(new GroupView("Drivers", null, [], true, []));
+        await StartWithFoldersAsync();
+        Packages.SetExpanded("Utilities", true);
+        Assert.Equal(new[] { "Drivers/", "Utilities/", "  Editors/", "  Notepad++", "  7-Zip", "Printer drivers" }, Shown);
+
+        // Versions compare as versions: 8.7 before 24.09.
+        Packages.Sort("Version");
+        Assert.Equal(("Version", false), (Packages.SortColumn, Packages.SortDescending));
+        Assert.Equal(new[] { "Drivers/", "Utilities/", "  Editors/", "  Notepad++", "  7-Zip", "Printer drivers" }, Shown);
+        Assert.EndsWith(", sorted by Version", Packages.CountText, StringComparison.Ordinal);
+
+        Packages.Sort("Version");
+        Assert.Equal(new[] { "Drivers/", "Utilities/", "  Editors/", "  7-Zip", "  Notepad++", "Printer drivers" }, Shown);
+
+        // In a sorted list there's no order to move a package within, so Move up and down are off.
+        Packages.Select("Notepad++", group: false);
+        Assert.False(Packages.MoveUpCommand.CanExecute(null));
+
+        // A drop onto a package puts it at the end of that folder, not above it.
+        await Packages.DropAsync([Row("Printer drivers")], Row("7-Zip"));
+        Assert.Null(_server.Moves[^1].Before);
+        Assert.Equal(new[] { "Notepad++", "7-Zip", "Printer drivers" }, _server.GroupList.Single(g => g.Name == "Utilities").Packages);
+
+        // Third click: back to the folder's own order, the order it deploys in.
+        Packages.Sort("Version");
+        Assert.Null(Packages.SortColumn);
+        Assert.Equal(new[] { "Drivers/", "Utilities/", "  Editors/", "  Notepad++", "  7-Zip", "  Printer drivers" }, Shown);
+        Assert.False(Packages.CountText.Contains("sorted", StringComparison.Ordinal));
+        Packages.Select("Notepad++", group: false);
+        Assert.True(Packages.MoveDownCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Sorting_by_name_the_other_way_turns_folders_round_too_and_steps_sort_as_numbers()
+    {
+        foreach (var name in new[] { "Drivers", "Editors", "Loose" })
+        {
+            _server.GroupList.Add(new GroupView(name, null, [], true, []));
+        }
+        await _main.StartAsync();
+        Assert.Equal(new[] { "Drivers/", "Editors/", "Loose/", "7-Zip", "Notepad++", "Printer drivers" }, Shown);
+
+        Packages.Sort("Name");
+        Packages.Sort("Name");
+        Assert.Equal(new[] { "Loose/", "Editors/", "Drivers/", "Printer drivers", "Notepad++", "7-Zip" }, Shown);
+
+        Packages.Sort("Steps");
+        Assert.Equal(new[] { "Drivers/", "Editors/", "Loose/", "7-Zip", "Notepad++", "Printer drivers" }, Shown);
+        Packages.Sort("Steps");
+        Assert.Equal("Printer drivers", Packages.Items[3].Name);
+
+        // Empty values go last either way.
+        Packages.Sort("Updated");
+        Assert.Equal("7-Zip", Packages.Items[3].Name);
+        Packages.Sort("Updated");
+        Assert.Equal("7-Zip", Packages.Items[3].Name);
+    }
+
+    [Fact]
     public async Task A_folder_cant_be_dropped_inside_itself()
     {
         await StartWithFoldersAsync();

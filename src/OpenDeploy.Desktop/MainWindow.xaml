@@ -198,7 +198,7 @@
                     </StackPanel>
                 </DockPanel>
                 <DataGrid x:Name="PackageGrid" Grid.Row="1" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}"
-                          SelectionMode="Extended" local:SelectionSync.Enabled="True" CanUserSortColumns="False" AllowDrop="True"
+                          SelectionMode="Extended" local:SelectionSync.Enabled="True" CanUserSortColumns="True" Sorting="Packages_Sorting" AllowDrop="True"
                           PreviewMouseLeftButtonDown="Packages_PreviewMouseLeftButtonDown" PreviewMouseLeftButtonUp="Packages_PreviewMouseLeftButtonUp"
                           PreviewMouseMove="Packages_PreviewMouseMove" PreviewKeyDown="Packages_PreviewKeyDown"
                           DragOver="Packages_DragOver" DragLeave="Packages_DragLeave" Drop="Packages_Drop">
@@ -246,7 +246,7 @@
                         </ContextMenu>
                     </DataGrid.ContextMenu>
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="Name" Width="2*">
+                        <DataGridTemplateColumn Header="Name" SortMemberPath="Name" Width="2*">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
@@ -262,11 +262,11 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="130"/>
-                        <DataGridTextColumn Header="Steps" Binding="{Binding StepsText}" Width="70"/>
-                        <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="220"/>
-                        <DataGridTextColumn Header="Updated" Binding="{Binding Updated}" Width="100"/>
-                        <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="3*"/>
+                        <DataGridTextColumn Header="Version" Binding="{Binding Version}" SortMemberPath="Version" Width="130"/>
+                        <DataGridTextColumn Header="Steps" Binding="{Binding StepsText}" SortMemberPath="Steps" Width="70"/>
+                        <DataGridTextColumn Header="Source" Binding="{Binding Source}" SortMemberPath="Source" Width="220"/>
+                        <DataGridTextColumn Header="Updated" Binding="{Binding Updated}" SortMemberPath="Updated" Width="100"/>
+                        <DataGridTextColumn Header="Description" Binding="{Binding Description}" SortMemberPath="Description" Width="3*"/>
                     </DataGrid.Columns>
                 </DataGrid>
                 <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,10,0,0" Height="210">
