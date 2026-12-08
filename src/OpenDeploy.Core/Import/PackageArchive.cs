@@ -36,7 +36,34 @@ public static class PackageArchive
         ArgumentNullException.ThrowIfNull(packages);
         ArgumentNullException.ThrowIfNull(groups);
         var notes = new List<string>();
-        var chosenGroups = groupNames.Select(groups.Get).ToList();
+        // A folder brings the folders inside it; parents come before the folders inside them.
+        var all = groups.List();
+        var chosenGroups = new List<PackageGroup>();
+        void AddFolder(PackageGroup f)
+        {
+            if (chosenGroups.Any(c => c.Name.Equals(f.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                return;
+            }
+            chosenGroups.Add(f);
+            foreach (var child in all.Where(c => f.Name.Equals(c.Parent, StringComparison.OrdinalIgnoreCase)))
+            {
+                AddFolder(child);
+            }
+        }
+        foreach (var name in groupNames)
+        {
+            AddFolder(groups.Get(name));
+        }
+        // A folder whose parent isn't exported goes to the top level where it's imported.
+        chosenGroups = [.. chosenGroups.Select(g => new PackageGroup
+        {
+            Name = g.Name,
+            Description = g.Description,
+            Parent = chosenGroups.Any(c => c.Name.Equals(g.Parent, StringComparison.OrdinalIgnoreCase)) ? g.Parent : null,
+            Packages = g.Packages,
+            ContinueAfterFailure = g.ContinueAfterFailure,
+        })];
         var queue = new Queue<string>(packageNames.Concat(chosenGroups.SelectMany(g => g.Packages)));
         var chosen = new List<StoredPackage>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -61,7 +88,7 @@ public static class PackageArchive
         }
         if (chosen.Count == 0)
         {
-            throw new ArgumentException("Choose at least one package or group to export.");
+            throw new ArgumentException("Choose at least one package or folder to export.");
         }
 
         using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
@@ -166,7 +193,8 @@ public static class PackageArchive
             .OrderBy(e => int.TryParse(e.FullName.Split('/')[1], out var n) ? n : int.MaxValue);
 
     private static IEnumerable<ZipArchiveEntry> GroupEntries(ZipArchive zip) =>
-        zip.Entries.Where(e => e.FullName.StartsWith("groups/", StringComparison.Ordinal) && e.Name.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase));
+        zip.Entries.Where(e => e.FullName.StartsWith("groups/", StringComparison.Ordinal) && e.Name.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(e => int.TryParse(Path.GetFileNameWithoutExtension(e.Name), out var n) ? n : int.MaxValue);   // parents first
 
     /// <summary>Puts a package's outside installers in the export and points its steps at them.</summary>
     private static List<string> PackOutsideFiles(ZipArchive zip, string folder, PackageDefinition def)

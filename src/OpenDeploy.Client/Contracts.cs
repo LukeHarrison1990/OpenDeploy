@@ -36,9 +36,9 @@ public sealed record DirectoryComputersRequest(IReadOnlyList<DirectoryRef> Items
 public sealed record TargetQuery(IReadOnlyList<string>? Computers = null, DirectoryQueryDto? ActiveDirectory = null);
 
 /// <summary>
-/// Starts a deployment of one package (Package), several in order (Packages), or a saved
-/// group (Group). With several packages, ContinueAfterFailure (the default) carries on with
-/// the next package when one fails on a computer; a group uses its own setting.
+/// Starts a deployment of one package (Package), several in order (Packages), or a folder
+/// (Group: everything in it, top to bottom). With several packages, ContinueAfterFailure (the
+/// default) carries on with the next package when one fails on a computer; a folder uses its own setting.
 /// </summary>
 public sealed record DeploymentRequest(
     string? Package,
@@ -64,11 +64,21 @@ public sealed record PackageSaved(string Name, IReadOnlyList<string> Problems);
 
 public sealed record PackageCopyRequest(string NewName);
 
-/// <summary>A saved group of packages deployed together, in order.</summary>
-public sealed record GroupView(string Name, string? Description, IReadOnlyList<string> Packages, bool ContinueAfterFailure, IReadOnlyList<string> Problems);
+/// <summary>
+/// A folder of packages (a "group" in the API, as in older versions). Each package is in one
+/// folder at most. Parent: the folder it's in, or null at the top level. Deploying it deploys
+/// its folders, then its packages, in order.
+/// </summary>
+public sealed record GroupView(string Name, string? Description, IReadOnlyList<string> Packages, bool ContinueAfterFailure, IReadOnlyList<string> Problems, string? Parent = null);
 
-/// <summary>Saves a group; OldName renames an existing one.</summary>
-public sealed record GroupSave(string Name, string? Description, IReadOnlyList<string> Packages, bool ContinueAfterFailure, string? OldName = null);
+/// <summary>Saves a folder; OldName renames an existing one. Its packages leave any other folder.</summary>
+public sealed record GroupSave(string Name, string? Description, IReadOnlyList<string> Packages, bool ContinueAfterFailure, string? OldName = null, string? Parent = null);
+
+/// <summary>
+/// Moves packages and folders into a folder (Folder null: the top level). Packages go before
+/// Before, a package already in that folder, or at the end.
+/// </summary>
+public sealed record FolderMove(IReadOnlyList<string> Packages, IReadOnlyList<string> Folders, string? Folder, string? Before = null);
 
 public sealed record DeploymentStarted(string Id, int Targets);
 

@@ -16,16 +16,45 @@ public sealed record PdqPackage(PackageDefinition Definition, string? Folder, in
 /// <summary>What a PDQ Deploy export holds.</summary>
 public sealed record PdqExport(IReadOnlyList<PdqPackage> Packages, IReadOnlyList<string> Ignored)
 {
-    /// <summary>PDQ folders, each with its packages in PDQ's order: they become package groups.</summary>
-    public IReadOnlyList<PackageGroup> Groups() =>
-        [.. Packages.Where(p => p.Folder is not null)
-            .GroupBy(p => p.Folder!, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new PackageGroup
+    /// <summary>
+    /// PDQ's folders, as package folders: each with its packages in PDQ's order, and folders
+    /// inside folders kept ("Office\Add-ins" becomes Add-ins inside Office). Parents come before
+    /// the folders inside them. Folder names must be unique here, so a second "Drivers" elsewhere
+    /// becomes "Drivers (2)".
+    /// </summary>
+    public IReadOnlyList<PackageGroup> Groups()
+    {
+        var byPath = new Dictionary<string, PackageGroup>(StringComparer.OrdinalIgnoreCase);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<PackageGroup>();
+        PackageGroup FolderFor(string path)
+        {
+            if (byPath.TryGetValue(path, out var existing))
             {
-                Name = g.Key,
-                Description = "Imported from the PDQ Deploy folder " + g.Key,
-                Packages = [.. g.OrderBy(p => p.SortOrder).Select(p => p.Definition.Name)],
-            })];
+                return existing;
+            }
+            var cut = path.LastIndexOf('\\');
+            var parent = cut > 0 ? FolderFor(path[..cut]) : null;
+            var name = path[(cut + 1)..].Trim();
+            if (name.Length == 0)
+            {
+                name = "Imported";
+            }
+            name = names.Contains(name) ? PackageImport.FreeName(name, names) : name;
+            names.Add(name);
+            var folder = new PackageGroup { Name = name, Parent = parent?.Name, Description = "Imported from the PDQ Deploy folder " + path };
+            byPath[path] = folder;
+            result.Add(folder);
+            return folder;
+        }
+        foreach (var path in Packages.Where(p => p.Folder is not null).Select(p => p.Folder!.Trim('\\'))
+                     .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
+        {
+            FolderFor(path).Packages = [.. Packages.Where(p => p.Folder is not null && p.Folder.Trim('\\').Equals(path, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(p => p.SortOrder).Select(p => p.Definition.Name)];
+        }
+        return result;
+    }
 }
 
 /// <summary>

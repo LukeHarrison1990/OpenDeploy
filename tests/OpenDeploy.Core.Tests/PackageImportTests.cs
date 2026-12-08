@@ -54,7 +54,7 @@ public sealed class PackageImportTests : IDisposable
         Import(new ImportOptions(), Item("A"));
 
         var skipped = Import(new ImportOptions { IfExists = IfExists.Skip }, Item("A"));
-        Assert.Equal(new[] { "A", "group Folder" }, skipped.Skipped);
+        Assert.Equal(new[] { "A", "folder Folder" }, skipped.Skipped);
 
         var both = Import(new ImportOptions { IfExists = IfExists.KeepBoth }, Item("A"), Item("B", nested: "A"));
         Assert.Equal(new[] { "A (2)", "B" }, both.Imported);

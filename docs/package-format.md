@@ -77,13 +77,13 @@ Packages imported from the package library also carry `Source: 'winget'`, `WinGe
 
 ## Exporting and importing
 
-**Export** on the Packages screen saves packages and groups to one `.odpack` file, to import on another OpenDeploy Server or keep as a backup. Groups bring their packages, and packages bring any packages their steps run. With **Include installers and files** ticked (the default), installers used from a share go in the file too, so it works anywhere. An `.odpack` is a zip: `opendeploy.json`, then `packages/1/package.yaml` with `packages/1/files/...`, and `groups/1.yaml`.
+**Export** on the Packages screen saves packages and folders to one `.odpack` file, to import on another OpenDeploy Server or keep as a backup. Folders bring their packages and the folders inside them, and packages bring any packages their steps run. With **Include installers and files** ticked (the default), installers used from a share go in the file too, so it works anywhere. An `.odpack` is a zip: `opendeploy.json`, then `packages/1/package.yaml` with `packages/1/files/...`, and `groups/1.yaml`.
 
 **Import** takes an `.odpack` or a PDQ Deploy export (`.xml`) and shows what's in it first. You choose which packages to bring in, and what to do when a name is already taken: skip it, replace the one here, or keep both (`Name (2)`).
 
 ## Importing from PDQ Deploy
 
-**From PDQ** on the Packages screen brings packages across from PDQ Deploy. If PDQ Deploy is installed on the same computer as the console, **Read from PDQ Deploy** reads every package straight from PDQ Deploy's database (`C:\ProgramData\Admin Arsenal\PDQ Deploy\Database.db`). That works with any edition, free or Enterprise, and PDQ Deploy can stay open. If Windows only lets administrators read the database, the console asks once (a Windows administrator prompt) to make a copy. Otherwise, select packages or folders in PDQ Deploy, use **File > Export**, and choose the `.xml` files. Folders become package groups.
+**From PDQ** on the Packages screen brings packages across from PDQ Deploy. If PDQ Deploy is installed on the same computer as the console, **Read from PDQ Deploy** reads every package straight from PDQ Deploy's database (`C:\ProgramData\Admin Arsenal\PDQ Deploy\Database.db`). That works with any edition, free or Enterprise, and PDQ Deploy can stay open. If Windows only lets administrators read the database, the console asks once (a Windows administrator prompt) to make a copy. Otherwise, select packages or folders in PDQ Deploy, use **File > Export**, and choose the `.xml` files. Its folders come across as they are, including folders inside folders.
 
 | PDQ Deploy | OpenDeploy |
 |---|---|

@@ -3,103 +3,288 @@ using OpenDeploy.Presentation;
 
 namespace OpenDeploy.Presentation.Tests;
 
-/// <summary>Package groups, and deploying several packages at once.</summary>
-public sealed class GroupTests
+/// <summary>Package folders as a tree, moving things between them, and deploying them.</summary>
+public sealed class FolderTreeTests
 {
     private readonly FakeServer _server = new();
     private readonly FakeUi _ui = new();
     private readonly MainViewModel _main;
 
-    public GroupTests() => _main = new MainViewModel(new Session(_server, _ui));
+    public FolderTreeTests() => _main = new MainViewModel(new Session(_server, _ui));
 
     private static readonly string[] Targets = ["PC1", "PC2"];
 
-    [Fact]
-    public async Task Makes_edits_and_deletes_groups()
+    private PackagesViewModel Packages => _main.Packages;
+
+    private IEnumerable<string> Shown => Packages.Items.Select(r => new string(' ', r.Depth * 2) + r.Name + (r is FolderRow ? "/" : string.Empty));
+
+    private PackageListRow Row(string name) => Packages.Items.Single(r => r.Name == name);
+
+    /// <summary>The fake server's packages: 7-Zip, Notepad++, Printer drivers.</summary>
+    private async Task StartWithFoldersAsync()
     {
+        _server.GroupList.Add(new GroupView("Utilities", null, ["Notepad++", "7-Zip"], true, []));
+        _server.GroupList.Add(new GroupView("Editors", null, [], true, [], "Utilities"));
         await _main.StartAsync();
-        _main.Packages.Selected = _main.Packages.Items.Single(i => i.Name == "7-Zip");
-        _ui.OnDialog = d =>
-        {
-            var editor = Assert.IsType<GroupEditorViewModel>(d);
-            Assert.Equal("New package group", editor.Title);
-            Assert.Equal(new[] { "7-Zip" }, editor.Selection.Names); // starts with the selected package
-            Assert.False(editor.SaveCommand.CanExecute(null)); // needs a name
-            editor.Name = " Starter ";
-            editor.Selection.ToAdd = "notepad++";
-            editor.Selection.AddCommand.Execute(null);
-            editor.Selection.ContinueAfterFailure = true;
-            editor.SaveCommand.ExecuteAsync().GetAwaiter().GetResult();
-            return false;
-        };
-        await _main.Packages.NewGroupCommand.ExecuteAsync();
-
-        var row = Assert.IsType<GroupRow>(_main.Packages.Selected);
-        Assert.Same(row, _main.Packages.Items[0]); // groups are listed first
-        Assert.Equal(("Starter", "2 packages", "Group", ""), (row.Name, row.StepsText, row.Source, row.Icon));
-        Assert.Equal("Starter: a group of 2 packages", _main.Packages.PreviewTitle);
-        Assert.Equal(new[] { "7-Zip", "Notepad++" }, _main.Packages.PreviewSteps.Select(p => p.Name));
-        Assert.Equal("If a package fails on a computer", _main.Packages.SideTitle);
-        Assert.Contains("next package still runs", _main.Packages.PreviewConditions[0], StringComparison.Ordinal);
-        Assert.Equal("3 packages, 1 group", _main.Packages.CountText);
-
-        _ui.OnDialog = d =>
-        {
-            var editor = Assert.IsType<GroupEditorViewModel>(d);
-            Assert.Equal("Starter", editor.Name);
-            Assert.True(editor.Selection.ContinueAfterFailure);
-            editor.Name = "New PCs";
-            var npp = editor.Selection.Items[1];
-            Assert.False(npp.DownCommand.CanExecute(null));
-            npp.UpCommand.Execute(null);
-            editor.SaveCommand.ExecuteAsync().GetAwaiter().GetResult();
-            return false;
-        };
-        await _main.Packages.EditGroupCommand.ExecuteAsync();
-        var saved = Assert.Single(_server.GroupList);
-        Assert.Equal(("New PCs", true), (saved.Name, saved.ContinueAfterFailure));
-        Assert.Equal(new[] { "Notepad++", "7-Zip" }, saved.Packages);
-        Assert.Equal("New PCs", _main.Packages.Selected?.Name);
-
-        _ui.Answer = false;
-        await _main.Packages.DeleteGroupCommand.ExecuteAsync();
-        Assert.Single(_server.GroupList);
-        _ui.Answer = true;
-        await _main.Packages.DeleteGroupCommand.ExecuteAsync();
-        Assert.Empty(_server.GroupList);
-        Assert.DoesNotContain(_main.Packages.Items, i => i.IsGroup);
     }
 
     [Fact]
-    public async Task Says_why_a_group_cant_be_saved()
+    public async Task Shows_folders_closed_then_open_with_their_packages_inside()
+    {
+        await StartWithFoldersAsync();
+        Assert.Equal(new[] { "Utilities/", "Printer drivers" }, Shown);
+        var folder = Assert.IsType<FolderRow>(Packages.Items[0]);
+        Assert.Equal(("2 packages", false, "\uE76C"), (folder.CountText, folder.IsExpanded, folder.Chevron));
+        Assert.Equal("3 packages, 2 folders", Packages.CountText);
+
+        folder.ToggleCommand.Execute(null);
+        Assert.Equal(new[] { "Utilities/", "  Editors/", "  Notepad++", "  7-Zip", "Printer drivers" }, Shown);
+        Assert.Equal(18, Row("7-Zip").Indent);
+        Assert.Equal("Utilities", ((PackageRow)Row("7-Zip")).Folder);
+
+        Packages.SetExpanded("Utilities", false);
+        Assert.Equal(new[] { "Utilities/", "Printer drivers" }, Shown);
+    }
+
+    [Fact]
+    public async Task Stays_open_and_selected_after_a_reload()
+    {
+        await StartWithFoldersAsync();
+        Packages.Select("7-Zip", group: false);   // opens the folder it's in
+        Assert.Equal("7-Zip", Packages.Selected?.Name);
+        await Packages.LoadAsync();
+        Assert.Equal("7-Zip", Packages.Selected?.Name);
+        Assert.Contains("  7-Zip", Shown);
+    }
+
+    [Fact]
+    public async Task Filtering_opens_the_folders_with_matches()
+    {
+        await StartWithFoldersAsync();
+        Packages.Filter = "zip";
+        Assert.Equal(new[] { "Utilities/", "  7-Zip" }, Shown);
+        Assert.Equal("1 found of 3 packages, 2 folders", Packages.CountText);
+        Packages.Filter = "editors";
+        Assert.Equal(new[] { "Utilities/", "  Editors/" }, Shown);
+        Packages.Filter = string.Empty;
+        Assert.Equal(new[] { "Utilities/", "Printer drivers" }, Shown);
+    }
+
+    [Fact]
+    public async Task Makes_a_folder_inside_the_selected_one_with_the_selected_packages()
+    {
+        await StartWithFoldersAsync();
+        Packages.Select("Notepad++", group: false);
+        _ui.OnDialog = d =>
+        {
+            var editor = Assert.IsType<GroupEditorViewModel>(d);
+            Assert.Equal("New folder in 'Utilities'", editor.Title);
+            Assert.Equal(new[] { "Notepad++" }, editor.Selection.Names);
+            Assert.False(editor.SaveCommand.CanExecute(null));   // needs a name
+            editor.Name = " Text ";
+            editor.SaveCommand.ExecuteAsync().GetAwaiter().GetResult();
+            return true;
+        };
+        await Packages.NewFolderCommand.ExecuteAsync();
+
+        var saved = _server.GroupList.Single(g => g.Name == "Text");
+        Assert.Equal("Utilities", saved.Parent);
+        Assert.Equal(new[] { "7-Zip" }, _server.GroupList.Single(g => g.Name == "Utilities").Packages);   // it moved
+        Assert.Equal("Text", Packages.Selected?.Name);
+        Assert.Equal(new[] { "Utilities/", "  Editors/", "  Text/", "    Notepad++", "  7-Zip", "Printer drivers" }, Shown);
+    }
+
+    [Fact]
+    public async Task An_empty_folder_can_be_made_at_the_top_level()
+    {
+        await _main.StartAsync();
+        _ui.OnDialog = d =>
+        {
+            var editor = Assert.IsType<GroupEditorViewModel>(d);
+            Assert.Equal("New folder", editor.Title);
+            editor.Name = "Science";
+            editor.SaveCommand.ExecuteAsync().GetAwaiter().GetResult();
+            return true;
+        };
+        await Packages.NewFolderCommand.ExecuteAsync();
+        var science = _server.GroupList.Single();
+        Assert.Equal(("Science", null, 0), (science.Name, science.Parent, science.Packages.Count));
+    }
+
+    [Fact]
+    public async Task Renames_a_folder_and_keeps_it_open()
+    {
+        await StartWithFoldersAsync();
+        Packages.SetExpanded("Utilities", true);
+        Packages.Selected = Row("Utilities");
+        _ui.OnDialog = d =>
+        {
+            var editor = Assert.IsType<GroupEditorViewModel>(d);
+            Assert.Equal("Folder settings: Utilities", editor.Title);
+            editor.Name = "Tools";
+            editor.SaveCommand.ExecuteAsync().GetAwaiter().GetResult();
+            return true;
+        };
+        await Packages.EditCommand.ExecuteAsync();
+        Assert.Equal("Tools", _server.GroupList.Single(g => g.Name == "Editors").Parent);
+        Assert.Equal(new[] { "Tools/", "  Editors/", "  Notepad++", "  7-Zip", "Printer drivers" }, Shown);
+    }
+
+    [Fact]
+    public async Task Deleting_a_folder_says_where_its_contents_go()
+    {
+        await StartWithFoldersAsync();
+        Packages.Selected = Row("Utilities");
+        _ui.Answer = false;
+        await Packages.DeleteCommand.ExecuteAsync();
+        Assert.Equal("Delete the folder 'Utilities'?\n\nIts 2 packages and 1 folder will move up to the top level. No packages are deleted.", Assert.Single(_ui.Questions));
+        Assert.Equal(2, _server.GroupList.Count);
+
+        _ui.Answer = true;
+        await Packages.DeleteCommand.ExecuteAsync();
+        Assert.Equal(new[] { "Editors/", "7-Zip", "Notepad++", "Printer drivers" }, Shown);
+    }
+
+    [Fact]
+    public async Task Drags_packages_into_a_folder_or_to_the_top_level()
+    {
+        await StartWithFoldersAsync();
+        Packages.SetExpanded("Utilities", true);
+        var printer = Row("Printer drivers");
+
+        // Onto a folder: in, at the end.
+        Assert.True(Packages.CanDrop([printer], Row("Editors")));
+        await Packages.DropAsync([printer], Row("Editors"));
+        var move = _server.Moves[^1];
+        Assert.Equal(new[] { "Printer drivers" }, move.Packages);
+        Assert.Equal((0, "Editors", (string?)null), (move.Folders.Count, move.Folder, move.Before));
+        Assert.Equal(new[] { "Printer drivers" }, _server.GroupList.Single(g => g.Name == "Editors").Packages);
+        Assert.Contains("    Printer drivers", Shown);   // the folder opened to show it
+
+        // Onto a package in a folder: into that folder, just above it.
+        await Packages.DropAsync([Row("Printer drivers")], Row("Notepad++"));
+        Assert.Equal(new[] { "Printer drivers", "Notepad++", "7-Zip" }, _server.GroupList.Single(g => g.Name == "Utilities").Packages);
+
+        // Onto empty space: the top level.
+        await Packages.DropAsync([Row("Printer drivers"), Row("7-Zip")], null);
+        Assert.Equal(new[] { "Notepad++" }, _server.GroupList.Single(g => g.Name == "Utilities").Packages);
+        Assert.Equal(new[] { "Utilities/", "  Editors/", "  Notepad++", "7-Zip", "Printer drivers" }, Shown);
+    }
+
+    [Fact]
+    public async Task A_folder_cant_be_dropped_inside_itself()
+    {
+        await StartWithFoldersAsync();
+        Packages.SetExpanded("Utilities", true);
+        var utilities = Row("Utilities");
+        Assert.False(Packages.CanDrop([utilities], utilities));
+        Assert.False(Packages.CanDrop([utilities], Row("Editors")));
+        Assert.False(Packages.CanDrop([utilities], Row("7-Zip")));   // that's inside it too
+        Assert.True(Packages.CanDrop([Row("Editors")], null));
+
+        await Packages.DropAsync([Row("Editors")], null);
+        Assert.Null(_server.GroupList.Single(g => g.Name == "Editors").Parent);
+        Assert.Equal(new[] { "Editors/", "Utilities/", "  Notepad++", "  7-Zip", "Printer drivers" }, Shown);
+    }
+
+    [Fact]
+    public async Task Moves_to_a_folder_chosen_from_a_list()
+    {
+        await StartWithFoldersAsync();
+        Packages.Selected = Row("Printer drivers");
+        _ui.OnDialog = d =>
+        {
+            var picker = Assert.IsType<MoveToFolderViewModel>(d);
+            Assert.Equal("Move Printer drivers", picker.Title);
+            Assert.Equal(new[] { MoveToFolderViewModel.TopLevel, "Utilities", "Utilities › Editors" }, picker.Choices);
+            picker.Choice = "Utilities › Editors";
+            return true;
+        };
+        await Packages.MoveToFolderCommand.ExecuteAsync();
+        Assert.Equal(new[] { "Printer drivers" }, _server.GroupList.Single(g => g.Name == "Editors").Packages);
+
+        // A folder isn't offered itself, or anything inside it, as a place to go.
+        Packages.Selected = Row("Utilities");
+        _ui.OnDialog = d =>
+        {
+            Assert.Equal(new[] { MoveToFolderViewModel.TopLevel }, ((MoveToFolderViewModel)d).Choices);
+            return false;
+        };
+        await Packages.MoveToFolderCommand.ExecuteAsync();
+    }
+
+    [Fact]
+    public async Task Reorders_a_package_within_its_folder()
+    {
+        await StartWithFoldersAsync();
+        Packages.Select("Notepad++", group: false);
+        Assert.False(Packages.MoveUpCommand.CanExecute(null));
+        Assert.True(Packages.MoveDownCommand.CanExecute(null));
+        await Packages.MoveDownCommand.ExecuteAsync();
+        Assert.Equal(new[] { "7-Zip", "Notepad++" }, _server.GroupList.Single(g => g.Name == "Utilities").Packages);
+        Assert.Equal("Notepad++", Packages.Selected?.Name);
+        await Packages.MoveUpCommand.ExecuteAsync();
+        Assert.Equal(new[] { "Notepad++", "7-Zip" }, _server.GroupList.Single(g => g.Name == "Utilities").Packages);
+
+        Packages.Select("Printer drivers", group: false);   // not in a folder: nothing to reorder
+        Assert.False(Packages.MoveUpCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Previews_a_folder_as_everything_it_deploys()
+    {
+        _server.GroupList.Add(new GroupView("Utilities", "Everyday tools", ["Notepad++"], false, []));
+        _server.GroupList.Add(new GroupView("Archivers", null, ["7-Zip"], true, [], "Utilities"));
+        await _main.StartAsync();
+        Packages.Selected = Row("Utilities");
+        Assert.Equal("Utilities: a folder of 2 packages", Packages.PreviewTitle);
+        Assert.Equal(new[] { "7-Zip", "Notepad++" }, Packages.PreviewSteps.Select(s => s.Name));   // folders inside go first
+        Assert.Contains("in Archivers", Packages.PreviewSteps[0].Summary, StringComparison.Ordinal);
+        Assert.Equal(new[] { "Nothing more runs on that computer.", "Everyday tools" }, Packages.PreviewConditions);
+    }
+
+    [Fact]
+    public async Task Says_once_which_packages_were_in_more_than_one_group()
+    {
+        _server.FolderNotes.Add("Google Chrome: kept in Browsers, taken out of New starter PC");
+        await _main.StartAsync();
+        var message = Assert.Single(_ui.Messages);
+        Assert.Contains("  Google Chrome: kept in Browsers, taken out of New starter PC", message.Text, StringComparison.Ordinal);
+        Assert.Empty(_server.FolderNotes);
+        await Packages.LoadAsync();
+        Assert.Single(_ui.Messages);
+    }
+
+    [Fact]
+    public async Task Says_why_a_folder_cant_be_saved()
     {
         _server.GroupList.Add(new GroupView("Starter", null, ["7-Zip"], false, []));
         await _main.StartAsync();
         var editor = new GroupEditorViewModel(_main.Session, ["7-Zip"], null, ["7-Zip"]) { Name = "starter" };
         await editor.SaveCommand.ExecuteAsync();
         Assert.Null(editor.Saved);
-        Assert.Contains("already a group", Assert.Single(_ui.Messages).Text, StringComparison.Ordinal);
+        Assert.Contains("already a folder", Assert.Single(_ui.Messages).Text, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Deploys_a_group()
+    public async Task Deploys_a_folder_with_the_folders_inside_it()
     {
-        _server.GroupList.Add(new GroupView("Starter", "New PCs", ["7-Zip", "Notepad++"], true, []));
+        _server.GroupList.Add(new GroupView("Starter", "New PCs", ["Notepad++"], true, []));
+        _server.GroupList.Add(new GroupView("Archivers", null, ["7-Zip"], true, [], "Starter"));
         await _main.StartAsync();
-        _main.Packages.Selected = _main.Packages.Items[0];
+        Packages.Selected = Row("Starter");
         _ui.OnDialog = d =>
         {
             var deploy = Assert.IsType<DeployViewModel>(d);
             Assert.Equal("Starter", deploy.Group?.Name);
-            Assert.Contains("the group 'Starter'", deploy.GroupNote, StringComparison.Ordinal);
+            Assert.Contains("the folder 'Starter'", deploy.GroupNote, StringComparison.Ordinal);
             Assert.Equal(new[] { "7-Zip", "Notepad++" }, deploy.Selection.Names);
             Assert.Contains("2 packages", deploy.PackageInfo, StringComparison.Ordinal);
-            Assert.False(deploy.SaveAsGroupCommand.CanExecute(null)); // it already is one
             deploy.AddComputers(Targets);
             deploy.DeployCommand.ExecuteAsync().GetAwaiter().GetResult();
             return false;
         };
-        await _main.Packages.DeployCommand.ExecuteAsync();
+        await Packages.DeployCommand.ExecuteAsync();
 
         var request = Assert.Single(_server.Started);
         Assert.Equal(("Starter", (string?)null), (request.Group, request.Package));
@@ -108,7 +293,7 @@ public sealed class GroupTests
     }
 
     [Fact]
-    public async Task Changing_a_groups_list_makes_a_one_off()
+    public async Task Changing_a_folders_list_makes_a_one_off()
     {
         _server.GroupList.Add(new GroupView("Starter", null, ["7-Zip", "Notepad++"], true, []));
         await _main.StartAsync();
@@ -125,21 +310,20 @@ public sealed class GroupTests
         var request = Assert.Single(_server.Started);
         Assert.Null(request.Group);
         Assert.Equal(new[] { "7-Zip", "Printer drivers", "Notepad++" }, request.Packages);
-        Assert.True(request.ContinueAfterFailure); // kept from the group
+        Assert.True(request.ContinueAfterFailure); // kept from the folder
     }
 
     [Fact]
-    public async Task Picks_several_packages_and_saves_them_as_a_group()
+    public async Task Picks_several_packages_to_deploy_in_order()
     {
         await _main.StartAsync();
         var dialog = new DeployViewModel(_main.Session, ["7-Zip", "Notepad++", "Printer drivers"], [], null, Targets);
         Assert.False(dialog.DeployCommand.CanExecute(null));
-        Assert.Equal("Add the package to deploy, or choose a group.", dialog.PackageInfo);
+        Assert.Equal("Add the package to deploy, or choose a folder.", dialog.PackageInfo);
         var list = dialog.Selection;
         list.ToAdd = "Notepad++";
         list.AddCommand.Execute(null);
         Assert.False(list.ShowFailureChoice);
-        Assert.False(dialog.SaveAsGroupCommand.CanExecute(null)); // one package isn't a group
         list.ToAdd = "notepad++";
         Assert.False(list.AddCommand.CanExecute(null)); // already there
         list.ToAdd = "7-Zip";
@@ -148,27 +332,12 @@ public sealed class GroupTests
         Assert.True(list.ContinueAfterFailure); // carrying on is the default
         Assert.False(list.StopOnFailure);
         Assert.Equal(new[] { "1.", "2." }, list.Items.Select(i => i.Number));
-
-        _ui.OnDialog = d =>
-        {
-            var editor = Assert.IsType<GroupEditorViewModel>(d);
-            Assert.Equal(new[] { "Notepad++", "7-Zip" }, editor.Selection.Names);
-            editor.Name = "Editors";
-            editor.SaveCommand.ExecuteAsync().GetAwaiter().GetResult();
-            return false;
-        };
-        await dialog.SaveAsGroupCommand.ExecuteAsync();
-        Assert.Equal("Editors", dialog.Group?.Name);
-        Assert.True(dialog.GroupsChanged);
-        Assert.Single(dialog.Groups);
-
         list.Items[0].RemoveCommand.Execute(null);
-        Assert.Null(dialog.Group);
         Assert.Equal(new[] { "1." }, list.Items.Select(i => i.Number));
     }
 
     [Fact]
-    public async Task Redeploying_a_group_deployment_offers_the_group()
+    public async Task Redeploying_a_folder_deployment_offers_the_folder()
     {
         _server.GroupList.Add(new GroupView("Starter", null, ["7-Zip", "Notepad++"], false, []));
         await _main.StartAsync();

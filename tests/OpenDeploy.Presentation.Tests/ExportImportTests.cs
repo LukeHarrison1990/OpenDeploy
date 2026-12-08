@@ -29,7 +29,7 @@ public sealed class ExportImportTests : IDisposable
             var export = Assert.IsType<ExportViewModel>(d);
             Assert.Equal(new[] { "7-Zip" }, export.Rows.Where(r => r.IsChecked).Select(r => r.Name));   // the selected one
             export.Rows.Single(r => r.Name == "Notepad++").IsChecked = true;
-            Assert.StartsWith("2 packages and 0 groups ticked", export.SummaryText, StringComparison.Ordinal);
+            Assert.StartsWith("2 packages and 0 folders ticked", export.SummaryText, StringComparison.Ordinal);
             export.IncludeFiles = false;
             export.ExportCommand.ExecuteAsync().GetAwaiter().GetResult();
             return false;

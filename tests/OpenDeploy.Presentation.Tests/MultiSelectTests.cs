@@ -29,7 +29,8 @@ public sealed class MultiSelectTests
     {
         _server.GroupList.Add(new GroupView("Lab", null, ["Notepad++", "7-Zip"], true, []));
         await _main.StartAsync();
-        SelectPackages("Printer drivers", "Lab", "Notepad++");   // a group's packages come in, once each
+        _main.Packages.SetExpanded("Lab", true);
+        SelectPackages("Printer drivers", "Lab", "Notepad++");   // a folder's packages come in, once each
 
         DeployViewModel? dialog = null;
         _ui.OnDialog = d => (dialog = (DeployViewModel)d) is null;
@@ -59,12 +60,12 @@ public sealed class MultiSelectTests
 
         _ui.Answer = false;
         await _main.Packages.DeleteCommand.ExecuteAsync();
-        Assert.Equal(4, _main.Packages.Items.Count);
+        Assert.Equal(3, _main.Packages.Items.Count);
 
         _ui.Answer = true;
         await _main.Packages.DeleteCommand.ExecuteAsync();
         var question = _ui.Questions[^1];
-        Assert.Contains("Delete 2 packages (and their files) and 1 group?", question, StringComparison.Ordinal);
+        Assert.Contains("Delete 2 packages (and their files) and 1 folder?", question, StringComparison.Ordinal);
         Assert.Contains("Printer drivers", question, StringComparison.Ordinal);
         Assert.Equal(new[] { "Notepad++" }, _main.Packages.Items.Select(r => r.Name));
     }
@@ -89,7 +90,7 @@ public sealed class MultiSelectTests
             Assert.Equal(new[] { "7-Zip", "Printer drivers" }, group.Selection.Names);
             return false;
         };
-        await _main.Packages.NewGroupCommand.ExecuteAsync();
+        await _main.Packages.NewFolderCommand.ExecuteAsync();
     }
 
     [Fact]

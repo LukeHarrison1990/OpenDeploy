@@ -62,6 +62,7 @@ internal sealed class WpfUserInterface : IUserInterface
             DeployViewModel => new DeployWindow(),
             DirectoryPickerViewModel => new DirectoryWindow(),
             GroupEditorViewModel => new GroupEditorWindow(),
+            MoveToFolderViewModel => new MoveToFolderWindow(),
             PackageEditorViewModel => new PackageEditorWindow(),
             ImportViewModel => new ImportWindow(),
             ConnectViewModel => new ConnectWindow(),

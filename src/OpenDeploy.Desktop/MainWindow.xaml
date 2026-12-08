@@ -55,15 +55,15 @@
                 <Button Style="{StaticResource Tool}" Tag="&#xE896;" Content="From installer" Command="{Binding Packages.NewFromInstallerCommand}"
                         ToolTip="Pick an .msi or .exe and start a package from it"/>
                 <Button Style="{StaticResource Tool}" Tag="&#xE70F;" Content="Edit" Command="{Binding Packages.EditCommand}"
-                        ToolTip="Open the selected package or group"/>
+                        ToolTip="Open the selected package, or the selected folder's settings"/>
                 <Button Style="{StaticResource Tool}" Tag="&#xE8C8;" Content="Duplicate" Command="{Binding Packages.DuplicateCommand}"/>
                 <Rectangle Width="1" Fill="{StaticResource Line}" Margin="6,6"/>
                 <Button Style="{StaticResource Tool}" Tag="&#xE8B5;" Content="Import" Command="{Binding Packages.ImportCommand}"
                         ToolTip="Import an OpenDeploy export (.odpack) or PDQ Deploy export (.xml)"/>
                 <Button Style="{StaticResource Tool}" Tag="&#xEDE1;" Content="Export" Command="{Binding Packages.ExportCommand}"
-                        ToolTip="Save packages and groups to a file, to import on another server or keep"/>
+                        ToolTip="Save packages and folders to a file, to import on another server or keep"/>
                 <Button Style="{StaticResource Tool}" Tag="&#xE895;" Content="From PDQ" Command="{Binding Packages.ImportPdqCommand}"
-                        ToolTip="Import packages from PDQ Deploy (folders become package groups)"/>
+                        ToolTip="Import packages, and their folders, from PDQ Deploy"/>
                 <Button Style="{StaticResource Tool}" Tag="&#xE74D;" Content="Delete" Command="{Binding Packages.DeleteCommand}"/>
                 <Rectangle Width="1" Fill="{StaticResource Line}" Margin="6,6"/>
                 <Button Style="{StaticResource Tool}" Tag="&#xE72C;" Content="Refresh" Command="{Binding RefreshCommand}"
@@ -183,9 +183,10 @@
                 </Grid.RowDefinitions>
                 <DockPanel Margin="0,0,0,10">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="New group..." Command="{Binding NewGroupCommand}" ToolTip="Make a group of packages to deploy together, in order"/>
-                        <Button Content="Edit group..." Command="{Binding EditGroupCommand}"/>
-                        <Button Content="Delete group" Command="{Binding DeleteGroupCommand}" Margin="0,0,16,0"/>
+                        <Button Content="New folder..." Command="{Binding NewFolderCommand}"
+                                ToolTip="Make a folder, inside the selected one, holding the selected packages"/>
+                        <Button Content="Move to folder..." Command="{Binding MoveToFolderCommand}" Margin="0,0,16,0"
+                                ToolTip="Move the selected packages and folders into a folder (or drag them there)"/>
                         <TextBlock Text="{Binding CountText}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                         <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Muted}" Margin="0,0,6,0"/>
                         <TextBox Width="220" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}"
@@ -193,14 +194,32 @@
                     </StackPanel>
                     <StackPanel>
                         <TextBlock Text="Packages" Style="{StaticResource H1}"/>
-                        <TextBlock Text="Double-click a package or group to open it. Ctrl+click or Shift+click to select several and deploy them together, in order." Style="{StaticResource MutedText}"/>
+                        <TextBlock Text="Folders hold packages, and each package lives in one place. Drag to move or reorder. Deploying a folder deploys everything in it, top to bottom." Style="{StaticResource MutedText}"/>
                     </StackPanel>
                 </DockPanel>
-                <DataGrid Grid.Row="1" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}"
-                          SelectionMode="Extended" local:SelectionSync.Enabled="True">
+                <DataGrid x:Name="PackageGrid" Grid.Row="1" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}"
+                          SelectionMode="Extended" local:SelectionSync.Enabled="True" CanUserSortColumns="False" AllowDrop="True"
+                          PreviewMouseLeftButtonDown="Packages_PreviewMouseLeftButtonDown" PreviewMouseLeftButtonUp="Packages_PreviewMouseLeftButtonUp"
+                          PreviewMouseMove="Packages_PreviewMouseMove" PreviewKeyDown="Packages_PreviewKeyDown"
+                          DragOver="Packages_DragOver" DragLeave="Packages_DragLeave" Drop="Packages_Drop">
                     <DataGrid.RowStyle>
                         <Style TargetType="DataGridRow">
                             <EventSetter Event="MouseDoubleClick" Handler="PackageRow_DoubleClick"/>
+                            <Style.Triggers>
+                                <!-- Where a drag would land: into a folder, or just above a package. -->
+                                <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource AccentLight}"/>
+                                    <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                    <Setter Property="BorderThickness" Value="0,2,0,2"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsDropBefore}" Value="True">
+                                    <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                    <Setter Property="BorderThickness" Value="0,2,0,0"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsGroup}" Value="True">
+                                    <Setter Property="Background" Value="#FAFBFC"/>
+                                </DataTrigger>
+                            </Style.Triggers>
                         </Style>
                     </DataGrid.RowStyle>
                     <DataGrid.ContextMenu>
@@ -214,25 +233,37 @@
                             <MenuItem Header="Delete"
                                       Command="{Binding PlacementTarget.DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                             <Separator/>
-                            <MenuItem Header="New group..."
-                                      Command="{Binding PlacementTarget.DataContext.NewGroupCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                            <MenuItem Header="Edit group..."
-                                      Command="{Binding PlacementTarget.DataContext.EditGroupCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                            <MenuItem Header="Delete group"
-                                      Command="{Binding PlacementTarget.DataContext.DeleteGroupCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            <MenuItem Header="New folder..."
+                                      Command="{Binding PlacementTarget.DataContext.NewFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            <MenuItem Header="Folder settings..."
+                                      Command="{Binding PlacementTarget.DataContext.FolderSettingsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            <MenuItem Header="Move to folder..."
+                                      Command="{Binding PlacementTarget.DataContext.MoveToFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            <MenuItem Header="Move up" InputGestureText="Ctrl+Up"
+                                      Command="{Binding PlacementTarget.DataContext.MoveUpCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            <MenuItem Header="Move down" InputGestureText="Ctrl+Down"
+                                      Command="{Binding PlacementTarget.DataContext.MoveDownCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                         </ContextMenu>
                     </DataGrid.ContextMenu>
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Width="30">
+                        <DataGridTemplateColumn Header="Name" Width="2*">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="14" Foreground="{StaticResource Accent}" HorizontalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="{Binding Indent}"/>
+                                        <Button Style="{StaticResource IconButton}" Content="{Binding Chevron}" Command="{Binding ToggleCommand}"
+                                                Width="20" Padding="0,4" Margin="0" FontSize="9" Focusable="False"
+                                                Visibility="{Binding IsGroup, Converter={StaticResource Visible}}" ToolTip="Open or close the folder"/>
+                                        <Border Width="20" Visibility="{Binding IsGroup, Converter={StaticResource Visible}, ConverterParameter=Invert}"/>
+                                        <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="14" Foreground="{StaticResource Accent}" Margin="2,0,7,0"/>
+                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding CountText}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                    </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
                         <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="130"/>
-                        <DataGridTextColumn Header="Steps" Binding="{Binding StepsText}" Width="85"/>
+                        <DataGridTextColumn Header="Steps" Binding="{Binding StepsText}" Width="70"/>
                         <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="220"/>
                         <DataGridTextColumn Header="Updated" Binding="{Binding Updated}" Width="100"/>
                         <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="3*"/>
@@ -430,7 +461,7 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="100" ElementStyle="{StaticResource StatusText}"/>
                         <DataGridTextColumn Header="Started" Binding="{Binding StartedText}" Width="130"/>
-                        <DataGridTextColumn Header="Package or group" Binding="{Binding Package}" Width="2*"/>
+                        <DataGridTextColumn Header="Package or folder" Binding="{Binding Package}" Width="2*"/>
                         <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="*"/>
                         <DataGridTextColumn Header="Packages" Binding="{Binding PackagesText}" Width="2*"/>
                         <DataGridTextColumn Header="Computers" Binding="{Binding Targets}" Width="85"/>

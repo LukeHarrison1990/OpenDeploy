@@ -11,7 +11,7 @@ public sealed class ExportRow(string name, bool isGroup, string detail) : Observ
 
     public bool IsGroup { get; } = isGroup;
 
-    public string Kind => IsGroup ? "Group" : "Package";
+    public string Kind => IsGroup ? "Folder" : "Package";
 
     public string Detail { get; } = detail;
 
@@ -59,8 +59,8 @@ public sealed class ExportViewModel : DialogViewModel
     }
 
     public string SummaryText =>
-        $"{Format.Count(Rows.Count(r => r.IsChecked && !r.IsGroup), "package")} and {Format.Count(Rows.Count(r => r.IsChecked && r.IsGroup), "group")} ticked. " +
-        "Groups bring their packages, and packages bring any packages their steps run.";
+        $"{Format.Count(Rows.Count(r => r.IsChecked && !r.IsGroup), "package")} and {Format.Count(Rows.Count(r => r.IsChecked && r.IsGroup), "folder")} ticked. " +
+        "Folders bring their packages and the folders inside them, and packages bring any packages their steps run.";
 
     public AsyncCommand ExportCommand { get; }
 

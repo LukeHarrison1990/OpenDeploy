@@ -3,20 +3,36 @@ using OpenDeploy.Core.Packages;
 
 namespace OpenDeploy.Cli;
 
-/// <summary>opendeploy group list | show. Groups are made in the console, or as YAML files in the Groups folder.</summary>
+/// <summary>
+/// opendeploy folder list | show ("group" still works). Folders are made in the console, or as
+/// YAML files in the Groups folder.
+/// </summary>
 internal static class GroupCommands
 {
     public static int List(OpenDeployPaths paths)
     {
-        var groups = new GroupRepository(paths.Groups).List();
-        if (groups.Count == 0)
+        var folders = new GroupRepository(paths.Groups);
+        var all = folders.List();
+        if (all.Count == 0)
         {
-            Console.WriteLine($"No package groups yet. Make one in the OpenDeploy Console, or add a YAML file to {paths.Groups}.");
+            Console.WriteLine($"No package folders yet. Make one in the OpenDeploy Console, or add a YAML file to {paths.Groups}.");
             return 0;
         }
-        foreach (var g in groups)
+        void Print(PackageGroup f, int depth)
         {
-            Console.WriteLine($"{g.Name,-30} {string.Join(", ", g.Packages)}");
+            Console.WriteLine($"{new string(' ', depth * 2)}{f.Name}/");
+            foreach (var child in all.Where(c => f.Name.Equals(c.Parent, StringComparison.OrdinalIgnoreCase)))
+            {
+                Print(child, depth + 1);
+            }
+            foreach (var p in f.Packages)
+            {
+                Console.WriteLine($"{new string(' ', (depth + 1) * 2)}{p}");
+            }
+        }
+        foreach (var f in all.Where(f => f.Parent is null))
+        {
+            Print(f, 0);
         }
         return 0;
     }
@@ -24,15 +40,18 @@ internal static class GroupCommands
     public static int Show(OpenDeployPaths paths, string name)
     {
         var group = new GroupRepository(paths.Groups).Get(name);
-        Console.WriteLine(group.Name);
+        Console.WriteLine(group.Parent is null ? group.Name : $"{group.Name} (in {group.Parent})");
         if (group.Description is not null)
         {
             Console.WriteLine(group.Description);
         }
         Console.WriteLine();
-        for (var i = 0; i < group.Packages.Count; i++)
+        var folders = new GroupRepository(paths.Groups);
+        var everything = folders.PackagesIn(group.Name);
+        for (var i = 0; i < everything.Count; i++)
         {
-            Console.WriteLine($"  {i + 1}. {group.Packages[i]}");
+            var home = folders.FolderOf(everything[i])?.Name;
+            Console.WriteLine($"  {i + 1}. {everything[i]}{(home is not null && !home.Equals(group.Name, StringComparison.OrdinalIgnoreCase) ? $"  (in {home})" : string.Empty)}");
         }
         Console.WriteLine();
         Console.WriteLine(group.ContinueAfterFailure

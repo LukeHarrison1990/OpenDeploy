@@ -280,14 +280,14 @@ public sealed class EditorTests : IDisposable
     }
 
     [Fact]
-    public async Task Deletes_after_warning_about_groups()
+    public async Task Deletes_a_package_in_a_folder_after_asking()
     {
         _server.GroupList.Add(new GroupView("Starter", null, ["7-Zip", "Notepad++"], true, []));
         await _main.StartAsync();
-        _main.Packages.Selected = _main.Packages.Items.Single(i => i.Name == "7-Zip");
+        _main.Packages.Select("7-Zip", group: false);
         _ui.Answer = false;
         await _main.Packages.DeleteCommand.ExecuteAsync();
-        Assert.Contains("the group: Starter", Assert.Single(_ui.Questions), StringComparison.Ordinal);
+        Assert.StartsWith("Delete the package '7-Zip' and its files?", Assert.Single(_ui.Questions), StringComparison.Ordinal);
         Assert.Contains(_server.Packages, p => p.Name == "7-Zip");
         _ui.Answer = true;
         await _main.Packages.DeleteCommand.ExecuteAsync();

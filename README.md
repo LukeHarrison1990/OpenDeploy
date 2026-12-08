@@ -6,7 +6,7 @@ Free, open-source software deployment for Windows networks. Push installers to m
 
 **[Website](https://lukeharrison1990.github.io/OpenDeploy/)** and **[user guide](https://lukeharrison1990.github.io/OpenDeploy/guide/)** (also as a [PDF](https://lukeharrison1990.github.io/OpenDeploy/guide/OpenDeploy-User-Guide.pdf)).
 
-> **Status: v0.1, the first release.** Packages and the package editor, the package library, groups, importing from PDQ Deploy, deploying to computers (by name, from a file or from Active Directory), the background server, the desktop console (on the server or on another computer) and the installer all work. It's early software: try it on a few computers before you rely on it. See the [roadmap](docs/roadmap.md) for what's next.
+> **Status: v0.1, the first release.** Packages and the package editor, package folders, the package library, importing from PDQ Deploy, deploying to computers (by name, from a file or from Active Directory), the background server, the desktop console (on the server or on another computer) and the installer all work. It's early software: try it on a few computers before you rely on it. See the [roadmap](docs/roadmap.md) for what's next.
 
 ## What it does
 
@@ -14,8 +14,8 @@ Free, open-source software deployment for Windows networks. Push installers to m
 - **Packages with real logic.** Multiple steps (install, command, PowerShell, file copy, uninstall, restart and resume, message, nested package), conditions on the package or on any step, success codes, timeouts and error handling.
 - **Build packages from an installer.** Pick an `.msi` or `.exe` and the editor fills in the name, version, publisher and silent switches (it recognises Inno Setup, NSIS, InstallShield, WiX and Advanced Installer), and for an MSI adds a check so computers that already have it are skipped.
 - **Installers stay where they are.** Point a step at `\\server\share\setup.msi`, as you would in PDQ Deploy, and the server copies it to each computer when it deploys. Or copy it into the package.
-- **Switch from PDQ Deploy.** Import PDQ Deploy packages straight from an installed copy, or from its exported `.xml` files. Folders become groups. Export and import OpenDeploy's own packages too, with or without their installers.
-- **Groups of packages.** Deploy several packages in one go, in order (say, everything a new starter's PC needs), and if one fails on a computer the rest still run, and the console tells you which failed where. Save them as a group to reuse.
+- **Switch from PDQ Deploy.** Import PDQ Deploy packages straight from an installed copy, or from its exported `.xml` files. Its folders come across too, including folders inside folders. Export and import OpenDeploy's own packages too, with or without their installers.
+- **Packages in folders, like PDQ Deploy.** The Packages screen is a tree: folders (and folders inside them) that open to show their packages, each package in one place. Drag to move or reorder. Deploying a folder deploys everything in it, top to bottom (say, everything a new starter's PC needs); if one package fails on a computer the rest still run, and the console tells you which failed where. Or select any packages and deploy them together.
 - **Targets from Active Directory.** Browse the domain's OUs, groups and computers, or search it, and add a whole OU or group at once.
 - **A package library that stays current.** Search every app in the WinGet community repository, pick one, and OpenDeploy downloads the vendor's installer, checks its SHA256 hash, works out the silent switches, and adds a check that skips computers already up to date. Your own changes survive updates.
 - **Manage it from anywhere.** Run the console on the server, or on any technician's PC: it connects over HTTPS and signs in with your Windows account, so there are no extra passwords.
@@ -46,7 +46,7 @@ The installer isn't code-signed yet, so Windows SmartScreen may say it's from an
 
 ## Use it
 
-Import packages from the **Package Library**, deploy them (or a group of them) from **Packages**, and follow each computer's progress in **Deployments**. Deployments run in the server, so closing the console doesn't stop them.
+Import packages from the **Package Library**, deploy them (or a whole folder of them) from **Packages**, and follow each computer's progress in **Deployments**. Deployments run in the server, so closing the console doesn't stop them.
 
 **From the command line.** The installer adds `opendeploy` to the path (with the zip, open a terminal in its folder and use `.\opendeploy`):
 

@@ -61,7 +61,7 @@ On the console, the server is chosen when it first opens (if there's none on tha
 .\opendeploy server status
 .\opendeploy deploy "7-Zip" PC01 PC02 --server
 .\opendeploy deploy "Google Chrome" --ad-ou "OU=Workstations,DC=contoso,DC=com" --server
-.\opendeploy deploy --group "New starter PC" PC01 --server
+.\opendeploy deploy --folder "New starter PC" PC01 --server
 ```
 
 With `--server`, the command line hands the deployment over and follows its progress. Press Ctrl+C to stop watching; the deployment carries on. Deployments made either way appear in `opendeploy history`.
@@ -73,7 +73,7 @@ Everything is in `C:\ProgramData\OpenDeploy` (or `OPENDEPLOY_ROOT`):
 | Folder | What |
 |---|---|
 | `Packages` | Packages, shared with the command line and the console |
-| `Groups` | Package groups, one YAML file each |
+| `Groups` | Package folders, one YAML file each (`Parent` for a folder inside another) |
 | `History` | One file per deployment |
 | `Logs` | `server-yyyyMMdd.log`, kept for 30 days |
 
@@ -91,21 +91,23 @@ The console and command line use a small JSON-over-HTTP API on the pipe. The cli
 | `GET /api/packages` | All packages |
 | `GET /api/packages/{name}` | A package's steps and conditions in plain English, its files and any problems |
 | `GET /api/packages/{name}/source` | A package's package.yaml text, its files and any problems (for the editor) |
-| `POST /api/packages/save` | Saves a new, changed or renamed package from its YAML (`oldName` for an existing one); groups follow a rename |
+| `POST /api/packages/save` | Saves a new, changed or renamed package from its YAML (`oldName` for an existing one); its folder follows a rename |
 | `POST /api/packages/{name}/copy` | Copies a package and its files under a new name |
-| `DELETE /api/packages/{name}` | Deletes a package and its files |
+| `DELETE /api/packages/{name}` | Deletes a package and its files, and takes it out of its folder |
 | `PUT /api/packages/{name}/files?path=` | Uploads a file into the package (streamed; no size limit) |
 | `DELETE /api/packages/{name}/files?path=` | Deletes a file from the package |
 | `GET /api/packages/{name}/problems` | What would stop a package deploying (empty when ready) |
-| `GET /api/groups` | Package groups, with their packages in order and any problems |
-| `GET /api/groups/{name}` | One package group |
-| `PUT /api/groups` | Saves a group (`oldName` renames one) |
-| `DELETE /api/groups/{name}` | Deletes a group (its packages are kept) |
+| `GET /api/groups` | Package folders (called groups in the API), each with its `parent`, its packages in order and any problems |
+| `GET /api/groups/{name}` | One folder |
+| `PUT /api/groups` | Saves a folder (`oldName` renames one, `parent` puts it inside another); its packages leave any other folder |
+| `DELETE /api/groups/{name}` | Deletes a folder; what was in it moves up a level |
+| `POST /api/folders/move` | Moves packages and folders into a folder (`folder`, null for the top level), packages before `before` |
+| `GET /api/folders/notes`, `DELETE` | Packages that were in more than one group when folders replaced groups (shown once by the console) |
 | `POST /api/targets/resolve` | Turns names and an Active Directory query into a list of computers |
 | `GET /api/directory?parent=` | What's inside a domain, OU or container (no parent: the domain) |
 | `GET /api/directory/search?q=` | Computers, groups and OUs whose name contains the text |
 | `POST /api/directory/computers` | Turns OUs, groups and computers into computer names (sub-OUs and nested groups count) |
-| `POST /api/deployments` | Starts a deployment of a package, several packages in order (`packages`), or a group (`group`); answers 202 with its ID |
+| `POST /api/deployments` | Starts a deployment of a package, several packages in order (`packages`), or a folder (`group`: everything in it, top to bottom); answers 202 with its ID |
 | `GET /api/deployments?last=50` | Running and recent deployments |
 | `GET /api/deployments/{id}` | One deployment: live status while running, full results afterwards |
 | `POST /api/deployments/{id}/cancel` | Cancels a running deployment |

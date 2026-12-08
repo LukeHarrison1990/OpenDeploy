@@ -168,7 +168,7 @@ public abstract class ImportViewModel : DialogViewModel
         Selected = Items.FirstOrDefault(i => i.NeedsAttention) ?? Items.FirstOrDefault();
         GroupsText = preview.Groups.Count == 0
             ? "None in this import."
-            : string.Join(Environment.NewLine, preview.Groups.Select(g => $"{g.Name}: {Format.Count(g.Packages.Count, "package")}" + (g.Exists ? " (already a group here)" : string.Empty)));
+            : string.Join(Environment.NewLine, preview.Groups.Select(g => $"{g.Name}: {Format.Count(g.Packages.Count, "package")}" + (g.Exists ? " (already a folder here)" : string.Empty)));
         if (preview.Ignored.Count > 0)
         {
             GroupsText += Environment.NewLine + "Not imported: " + string.Join(", ", preview.Ignored) + ".";
@@ -201,7 +201,7 @@ public abstract class ImportViewModel : DialogViewModel
         Result = summary;
         var n = Environment.NewLine;
         var text = $"Imported {Format.Count(summary.Imported.Count, "package")}" +
-                   (summary.Groups.Count > 0 ? $" and {Format.Count(summary.Groups.Count, "group")} ({string.Join(", ", summary.Groups)})" : string.Empty) + "." +
+                   (summary.Groups.Count > 0 ? $" and {Format.Count(summary.Groups.Count, "folder")} ({string.Join(", ", summary.Groups)})" : string.Empty) + "." +
                    (summary.Skipped.Count > 0 ? $"{n}Skipped (already here): {string.Join(", ", summary.Skipped)}." : string.Empty) +
                    (summary.Problems.Count > 0 ? $"{n}{n}{string.Join(n, summary.Problems)}" : string.Empty) +
                    (Items.Any(i => i.IsChecked && i.NeedsAttention) ? $"{n}{n}Some packages need a look: their problems show on the Packages screen." : string.Empty);
@@ -232,9 +232,9 @@ public sealed class PdqImportViewModel : ImportViewModel
 
     public override string IntroText => CanUsePdq
         ? "PDQ Deploy is installed on this computer, so OpenDeploy can read all its packages straight from it (any edition). Or choose files exported from PDQ Deploy (File > Export)."
-        : "Choose packages or folders exported from PDQ Deploy: in PDQ Deploy, select them and use File > Export. Folders become package groups.";
+        : "Choose packages or folders exported from PDQ Deploy: in PDQ Deploy, select them and use File > Export. Its folders come too.";
 
-    public override string GroupsLabel => "Make a package group from each PDQ folder";
+    public override string GroupsLabel => "Put the packages in folders, as they are in PDQ Deploy";
 
     public AsyncCommand FromPdqCommand { get; }
 
@@ -334,7 +334,7 @@ public sealed class ArchiveImportViewModel(Session session) : ImportViewModel(se
             ? "This export includes the packages' installers and files: they're copied into the packages."
             : "This export doesn't include installers: packages that kept theirs in the package will need them added.";
 
-    public override string GroupsLabel => "Import the package groups too";
+    public override string GroupsLabel => "Import the folders too";
 
     /// <summary>Sends the export to the server and shows what's in it. False if that failed (the reason has been shown).</summary>
     public async Task<bool> LoadFileAsync(string path)

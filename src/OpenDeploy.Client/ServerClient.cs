@@ -200,6 +200,20 @@ public sealed class ServerClient : IOpenDeployServer, IDisposable
         await EnsureOk(response, ct).ConfigureAwait(false);
     }
 
+    public async Task MoveToFolderAsync(FolderMove move, CancellationToken ct = default)
+    {
+        using var response = await Send(() => _http.PostAsJsonAsync("api/folders/move", move, Json, ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+    }
+
+    public Task<List<string>> GetFolderNotesAsync(CancellationToken ct = default) => Get<List<string>>("api/folders/notes", ct);
+
+    public async Task ClearFolderNotesAsync(CancellationToken ct = default)
+    {
+        using var response = await Send(() => _http.DeleteAsync("api/folders/notes", ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+    }
+
     public Task<List<string>> ValidatePackageAsync(string name, CancellationToken ct = default) =>
         Get<List<string>>($"api/packages/{Uri.EscapeDataString(name)}/problems", ct);
 

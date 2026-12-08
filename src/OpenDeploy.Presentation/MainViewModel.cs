@@ -243,10 +243,6 @@ public sealed class MainViewModel : ObservableObject
         }
         var dialog = new DeployViewModel(Session, names, Packages.Groups, selection, computers);
         var ok = Session.Ui.ShowDialog(dialog);
-        if (dialog.GroupsChanged)
-        {
-            await Session.RunQuietlyAsync(Packages.LoadAsync).ConfigureAwait(true);
-        }
         if (!ok || dialog.StartedId is null)
         {
             return;

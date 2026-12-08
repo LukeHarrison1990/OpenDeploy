@@ -3,35 +3,107 @@ using OpenDeploy.Client;
 
 namespace OpenDeploy.Presentation;
 
-/// <summary>What to deploy: one package, several in order, or a saved group (whose packages are listed too).</summary>
+/// <summary>What to deploy: one package, several in order, or a folder (whose packages are listed too).</summary>
 public sealed record DeploySelection(IReadOnlyList<string> Packages, string? Group = null);
 
-/// <summary>The Packages screen: groups and packages, a filter, and a preview of the selected one.</summary>
+/// <summary>Working out what's where in the folder tree, from the server's list of folders.</summary>
+public static class FolderTree
+{
+    private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
+
+    public static IEnumerable<GroupView> Children(IReadOnlyList<GroupView> folders, string? parent) =>
+        folders.Where(f => Names.Equals(f.Parent, parent)).OrderBy(f => f.Name, Names);
+
+    /// <summary>Everything deploying a folder deploys, top to bottom: its folders first, then its own packages.</summary>
+    public static List<string> PackagesIn(IReadOnlyList<GroupView> folders, string name)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        var result = new List<string>();
+        void Add(GroupView f, HashSet<string> seen)
+        {
+            if (!seen.Add(f.Name))
+            {
+                return;
+            }
+            foreach (var child in Children(folders, f.Name))
+            {
+                Add(child, seen);
+            }
+            result.AddRange(f.Packages.Where(p => !result.Contains(p, Names)));
+        }
+        if (folders.FirstOrDefault(f => Names.Equals(f.Name, name)) is { } folder)
+        {
+            Add(folder, new HashSet<string>(Names));
+        }
+        return result;
+    }
+
+    /// <summary>"Classroom › Science", for lists where nesting can't be shown.</summary>
+    public static string PathOf(IReadOnlyList<GroupView> folders, string name)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        var parts = new List<string>();
+        var seen = new HashSet<string>(Names);
+        for (var f = folders.FirstOrDefault(x => Names.Equals(x.Name, name)); f is not null && seen.Add(f.Name); f = f.Parent is null ? null : folders.FirstOrDefault(x => Names.Equals(x.Name, f.Parent)))
+        {
+            parts.Insert(0, f.Name);
+        }
+        return string.Join(" › ", parts);
+    }
+
+    /// <summary>Whether a folder is, or is inside, another.</summary>
+    public static bool IsWithin(IReadOnlyList<GroupView> folders, string name, string ancestor)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        var seen = new HashSet<string>(Names);
+        for (var f = folders.FirstOrDefault(x => Names.Equals(x.Name, name)); f is not null && seen.Add(f.Name); f = f.Parent is null ? null : folders.FirstOrDefault(x => Names.Equals(x.Name, f.Parent)))
+        {
+            if (Names.Equals(f.Name, ancestor))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static string? FolderOf(IReadOnlyList<GroupView> folders, string package) =>
+        folders.FirstOrDefault(f => f.Packages.Contains(package, Names))?.Name;
+}
+
+/// <summary>
+/// The Packages screen: packages in folders, as a tree, like PDQ Deploy. Folders open and close;
+/// packages and folders are moved by dragging them or with Move to folder; a filter, and a
+/// preview of the selected package or folder.
+/// </summary>
 public sealed class PackagesViewModel : ObservableObject
 {
+    private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
     private readonly Session _session;
     private readonly Func<DeploySelection?, IReadOnlyList<string>?, Task> _deploy;
-    private List<PackageListRow> _all = [];
+    private readonly HashSet<string> _expanded = new(Names);
     private List<PackageSummary> _packages = [];
     private List<GroupView> _groups = [];
     private string _filter = string.Empty;
     private PackageListRow? _selected;
     private PackageDetail? _detail;
     private int _previewVersion;
+    private bool _notesShown;
 
     public PackagesViewModel(Session session, Func<DeploySelection?, IReadOnlyList<string>?, Task> deploy)
     {
         _session = session;
         _deploy = deploy;
         DeployCommand = new AsyncCommand(() => _deploy(SelectionToDeploy(), null), () => (_selected is not null || SelectedRows.Count > 0) && _session.IsConnected);
-        NewGroupCommand = new AsyncCommand(() => EditGroupAsync(null), () => _session.IsConnected && _packages.Count > 0);
-        EditGroupCommand = new AsyncCommand(() => EditGroupAsync((_selected as GroupRow)?.Group), () => _selected is GroupRow && _session.IsConnected);
-        DeleteGroupCommand = new AsyncCommand(DeleteGroupAsync, () => _selected is GroupRow && _session.IsConnected);
+        NewFolderCommand = new AsyncCommand(NewFolderAsync, () => _session.IsConnected);
+        FolderSettingsCommand = new AsyncCommand(() => EditFolderAsync((_selected as FolderRow)?.Folder), () => _selected is FolderRow && _session.IsConnected);
+        MoveToFolderCommand = new AsyncCommand(MoveToFolderAsync, () => SelectedRows.Count > 0 && _session.IsConnected);
+        MoveUpCommand = new AsyncCommand(() => ReorderAsync(-1), () => CanReorder(-1));
+        MoveDownCommand = new AsyncCommand(() => ReorderAsync(1), () => CanReorder(1));
         NewPackageCommand = new AsyncCommand(() => NewPackageAsync(null), () => _session.IsConnected);
         NewFromInstallerCommand = new AsyncCommand(NewFromInstallerAsync, () => _session.IsConnected);
         ImportPdqCommand = new AsyncCommand(ImportPdqAsync, () => _session.IsConnected);
         ImportCommand = new AsyncCommand(ImportFileAsync, () => _session.IsConnected);
-        ExportCommand = new Command(Export, () => _session.IsConnected && _all.Count > 0);
+        ExportCommand = new Command(Export, () => _session.IsConnected && (_packages.Count > 0 || _groups.Count > 0));
         EditCommand = new AsyncCommand(EditAsync, () => _selected is not null && _session.IsConnected);
         DuplicateCommand = new AsyncCommand(DuplicateAsync, () => _selected is PackageRow && _session.IsConnected);
         DeleteCommand = new AsyncCommand(DeleteAsync, () => (_selected is not null || SelectedRows.Count > 0) && _session.IsConnected);
@@ -50,11 +122,13 @@ public sealed class PackagesViewModel : ObservableObject
         }
     }
 
+    /// <summary>The rows showing: folders, and the packages in the open ones, indented.</summary>
     public ObservableCollection<PackageListRow> Items { get; } = [];
 
     /// <summary>Every package's summary, for the other screens.</summary>
     public IReadOnlyList<PackageSummary> All => _packages;
 
+    /// <summary>Every folder (the API calls them groups).</summary>
     public IReadOnlyList<GroupView> Groups => _groups;
 
     public string Filter
@@ -64,7 +138,7 @@ public sealed class PackagesViewModel : ObservableObject
         {
             if (Set(ref _filter, value))
             {
-                ApplyFilter();
+                Rebuild();
             }
         }
     }
@@ -77,62 +151,71 @@ public sealed class PackagesViewModel : ObservableObject
             if (Set(ref _selected, value))
             {
                 _ = LoadPreviewAsync();
+                CommandRequery.Raise();
             }
         }
     }
 
     public AsyncCommand DeployCommand { get; }
 
-    public AsyncCommand NewGroupCommand { get; }
+    /// <summary>A new folder, inside the selected one (or beside the selected package), holding the selected packages.</summary>
+    public AsyncCommand NewFolderCommand { get; }
 
-    public AsyncCommand EditGroupCommand { get; }
+    /// <summary>Rename a folder, describe it, order its packages, and choose what happens when one fails.</summary>
+    public AsyncCommand FolderSettingsCommand { get; }
 
-    public AsyncCommand DeleteGroupCommand { get; }
+    public AsyncCommand MoveToFolderCommand { get; }
+
+    /// <summary>Moves the selected package up within its folder (Ctrl+Up).</summary>
+    public AsyncCommand MoveUpCommand { get; }
+
+    /// <summary>Moves the selected package down within its folder (Ctrl+Down).</summary>
+    public AsyncCommand MoveDownCommand { get; }
 
     public AsyncCommand NewPackageCommand { get; }
 
     /// <summary>Pick an .msi or .exe, and start a package from it.</summary>
     public AsyncCommand NewFromInstallerCommand { get; }
 
-    /// <summary>Brings packages (and folders, as groups) across from PDQ Deploy.</summary>
+    /// <summary>Brings packages (and their folders) across from PDQ Deploy.</summary>
     public AsyncCommand ImportPdqCommand { get; }
 
     /// <summary>Imports an OpenDeploy export (.odpack) or PDQ Deploy export (.xml).</summary>
     public AsyncCommand ImportCommand { get; }
 
-    /// <summary>Saves packages and groups to an OpenDeploy export file.</summary>
+    /// <summary>Saves packages and folders to an OpenDeploy export file.</summary>
     public Command ExportCommand { get; }
 
-    /// <summary>Opens the selected package (or group) for editing.</summary>
+    /// <summary>Opens the selected package for editing, or the selected folder's settings.</summary>
     public AsyncCommand EditCommand { get; }
 
     public AsyncCommand DuplicateCommand { get; }
 
-    /// <summary>Deletes the selected package (or group).</summary>
+    /// <summary>Deletes the selected packages and folders (a folder's contents move up a level).</summary>
     public AsyncCommand DeleteCommand { get; }
 
     public string CountText
     {
         get
         {
-            var total = Format.Count(_packages.Count, "package") + (_groups.Count > 0 ? ", " + Format.Count(_groups.Count, "group") : string.Empty);
-            return _all.Count == Items.Count ? total : $"{Items.Count} shown of {total}";
+            var total = Format.Count(_packages.Count, "package") + (_groups.Count > 0 ? ", " + Format.Count(_groups.Count, "folder") : string.Empty);
+            return _filter.Trim().Length == 0 ? total : $"{Items.Count(r => r is PackageRow)} found of {total}";
         }
     }
 
-    public bool HasPreview => _selected is not null && (_detail is not null || _selected is GroupRow);
+    public bool HasPreview => _selected is not null && (_detail is not null || _selected is FolderRow);
 
     public string PreviewTitle => _selected switch
     {
-        GroupRow g => $"{g.Name}: a group of {Format.Count(g.Group.Packages.Count, "package")}",
+        FolderRow f => $"{f.Name}: a folder of {Format.Count(FolderTree.PackagesIn(_groups, f.Name).Count, "package")}",
         PackageRow when _detail is { } d =>
             $"{d.Name}{(string.IsNullOrEmpty(d.Version) ? string.Empty : " " + d.Version)}: {Format.Count(d.Steps.Count, "step")}" +
             (d.Files.Count > 0 ? $", {Format.Count(d.Files.Count, "file")}" : string.Empty),
-        _ => "Select a package or group to see what it does",
+        _ => "Select a package or folder to see what it does",
     };
 
     /// <summary>Heading for the right-hand side of the preview.</summary>
-    public string SideTitle => _selected is GroupRow ? "If a package fails on a computer" : "Package conditions";
+    public string SideTitle => _selected is FolderRow ? "If a package fails on a computer" : "Package conditions";
 
     public ObservableCollection<StepPreview> PreviewSteps { get; } = [];
 
@@ -142,41 +225,157 @@ public sealed class PackagesViewModel : ObservableObject
 
     public string ProblemsText => _selected switch
     {
-        GroupRow { Group.Problems.Count: > 0 } g => "Can't be deployed yet: " + string.Join(" ", g.Group.Problems),
+        FolderRow f when FolderProblems(f.Name) is { Count: > 0 } problems => "Can't be deployed yet: " + string.Join(" ", problems),
         PackageRow when _detail is { Problems.Count: > 0 } d => "Can't be deployed yet: " + string.Join(" ", d.Problems),
         _ => string.Empty,
     };
 
-    /// <summary>Reloads the packages and groups, keeping the selection.</summary>
-    public async Task LoadAsync()
+    private List<string> FolderProblems(string name)
     {
-        var keep = _selected;
-        _packages = [.. (await _session.Server.GetPackagesAsync().ConfigureAwait(true)).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
-        _groups = [.. (await _session.Server.GetGroupsAsync().ConfigureAwait(true)).OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase)];
-        _all = [.. _groups.Select(g => (PackageListRow)new GroupRow(g)), .. _packages.Select(p => new PackageRow(p))];
-        ApplyFilter();
-        var again = keep is null ? null : Items.FirstOrDefault(r => r.IsGroup == keep.IsGroup && r.Name.Equals(keep.Name, StringComparison.OrdinalIgnoreCase));
-        if (again is not null)
+        var inside = new HashSet<string>(Names);
+        foreach (var f in _groups.Where(g => FolderTree.IsWithin(_groups, g.Name, name)))
         {
-            _selected = again;
-            OnPropertyChanged(nameof(Selected));
-            await LoadPreviewAsync().ConfigureAwait(true);
+            inside.Add(f.Name);
         }
-        else
-        {
-            Selected = null;
-        }
-        OnPropertyChanged(nameof(All));
-        OnPropertyChanged(nameof(Groups));
+        return [.. _groups.Where(g => inside.Contains(g.Name)).SelectMany(g => g.Problems)];
     }
 
-    /// <summary>Selects a row by name (e.g. a group just saved).</summary>
-    public void Select(string name, bool group) =>
-        Selected = Items.FirstOrDefault(r => r.IsGroup == group && r.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Reloads the packages and folders, keeping the selection and which folders are open.</summary>
+    public async Task LoadAsync()
+    {
+        (bool, string)? keep = _selected is null ? null : (_selected.IsGroup, _selected.Name);
+        _packages = [.. (await _session.Server.GetPackagesAsync().ConfigureAwait(true)).OrderBy(p => p.Name, Names)];
+        _groups = [.. (await _session.Server.GetGroupsAsync().ConfigureAwait(true)).OrderBy(g => g.Name, Names)];
+        _expanded.RemoveWhere(name => !_groups.Any(g => Names.Equals(g.Name, name)));
+        Rebuild(keep);
+        OnPropertyChanged(nameof(All));
+        OnPropertyChanged(nameof(Groups));
+        if (!_notesShown)
+        {
+            _notesShown = true;
+            await ShowFolderNotesAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Folders replaced groups: says once which packages were in more than one group, and where each went.</summary>
+    private async Task ShowFolderNotesAsync()
+    {
+        List<string>? notes = null;
+        await _session.RunQuietlyAsync(async () => notes = await _session.Server.GetFolderNotesAsync().ConfigureAwait(true)).ConfigureAwait(true);
+        if (notes is not { Count: > 0 })
+        {
+            return;
+        }
+        _session.Ui.ShowMessage(
+            "Package groups are now folders, and a package lives in one folder. These packages were in more than one group, " +
+            "so each was kept in the first and taken out of the others:\n\n" + string.Join("\n", notes.Take(20).Select(n => "  " + n)) +
+            (notes.Count > 20 ? $"\n  and {notes.Count - 20} more (see the server's log)" : string.Empty) +
+            "\n\nTo deploy a set of packages from different folders, select them all and choose Deploy.",
+            "Groups are now folders");
+        await _session.RunQuietlyAsync(() => _session.Server.ClearFolderNotesAsync()).ConfigureAwait(true);
+    }
+
+    /// <summary>Selects a package or folder by name, opening the folders it's in.</summary>
+    public void Select(string name, bool group)
+    {
+        var folder = group ? _groups.FirstOrDefault(g => Names.Equals(g.Name, name))?.Parent : FolderTree.FolderOf(_groups, name);
+        var seen = new HashSet<string>(Names);
+        for (var f = folder; f is not null && seen.Add(f); f = _groups.FirstOrDefault(g => Names.Equals(g.Name, f))?.Parent)
+        {
+            _expanded.Add(f);
+        }
+        Rebuild();
+        Selected = Items.FirstOrDefault(r => r.IsGroup == group && Names.Equals(r.Name, name));
+    }
+
+    /// <summary>Opens or closes a folder.</summary>
+    public void Toggle(string folder) => SetExpanded(folder, !_expanded.Contains(folder));
+
+    public void SetExpanded(string folder, bool open)
+    {
+        if (open ? _expanded.Add(folder) : _expanded.Remove(folder))
+        {
+            Rebuild();
+        }
+    }
+
+    /// <summary>The list, as a tree: folders (by name), then the top level's own packages (by name).</summary>
+    private void Rebuild((bool Group, string Name)? keep = null)
+    {
+        keep ??= _selected is null ? null : ((bool, string)?)(_selected.IsGroup, _selected.Name);
+        var words = _filter.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var filtering = words.Length > 0;
+        var byName = _packages.GroupBy(p => p.Name, Names).ToDictionary(g => g.Key, g => g.First(), Names);
+        var placed = new HashSet<string>(_groups.SelectMany(g => g.Packages), Names);
+        var rows = new List<PackageListRow>();
+
+        bool Matches(PackageSummary p) => words.All(w => PackageRow.Matches(p, w));
+        bool HasMatch(GroupView f, HashSet<string> seen) =>
+            seen.Add(f.Name) &&
+            (words.All(w => f.Name.Contains(w, StringComparison.OrdinalIgnoreCase)) ||
+             f.Packages.Any(p => byName.TryGetValue(p, out var s) && Matches(s)) ||
+             FolderTree.Children(_groups, f.Name).Any(c => HasMatch(c, seen)));
+
+        void AddFolder(GroupView f, int depth, HashSet<string> seen)
+        {
+            if (!seen.Add(f.Name) || (filtering && !HasMatch(f, new HashSet<string>(Names))))
+            {
+                return;
+            }
+            var open = filtering || _expanded.Contains(f.Name);
+            rows.Add(new FolderRow(f, depth, open, FolderTree.PackagesIn(_groups, f.Name).Count, Toggle));
+            if (!open)
+            {
+                return;
+            }
+            foreach (var child in FolderTree.Children(_groups, f.Name))
+            {
+                AddFolder(child, depth + 1, seen);
+            }
+            foreach (var name in f.Packages)
+            {
+                if (byName.TryGetValue(name, out var p) && (!filtering || Matches(p) || words.All(w => f.Name.Contains(w, StringComparison.OrdinalIgnoreCase))))
+                {
+                    rows.Add(new PackageRow(p, depth + 1, f.Name));
+                }
+            }
+        }
+
+        var visited = new HashSet<string>(Names);
+        foreach (var f in FolderTree.Children(_groups, null))
+        {
+            AddFolder(f, 0, visited);
+        }
+        rows.AddRange(_packages.Where(p => !placed.Contains(p.Name) && (!filtering || Matches(p))).Select(p => new PackageRow(p, 0, null)));
+
+        Items.Clear();
+        foreach (var row in rows)
+        {
+            Items.Add(row);
+        }
+        OnPropertyChanged(nameof(CountText));
+
+        var again = keep is { } k ? Items.FirstOrDefault(r => r.IsGroup == k.Group && Names.Equals(r.Name, k.Name)) : null;
+        if (!ReferenceEquals(again, _selected))
+        {
+            var same = again is not null && _selected is not null && again.IsGroup == _selected.IsGroup && Names.Equals(again.Name, _selected.Name);
+            _selected = again;
+            OnPropertyChanged(nameof(Selected));
+            if (!same)
+            {
+                _ = LoadPreviewAsync();
+            }
+            else if (again is FolderRow f)
+            {
+                ShowFolder(f.Folder);
+            }
+        }
+        CommandRequery.Raise();
+    }
 
     /// <summary>
-    /// What Deploy deploys: the selected package or group, or (with several selected) all of them in
-    /// the list's order, groups giving their packages, as one deployment.
+    /// What Deploy deploys: the selected package or folder (everything in it, top to bottom), or
+    /// (with several selected) all of them in the list's order, as one deployment.
     /// </summary>
     private DeploySelection? SelectionToDeploy()
     {
@@ -185,14 +384,130 @@ public sealed class PackagesViewModel : ObservableObject
         {
             return rows[0] switch
             {
-                GroupRow g => new DeploySelection(g.Group.Packages, g.Name),
+                FolderRow f => new DeploySelection(FolderTree.PackagesIn(_groups, f.Name), f.Name),
                 PackageRow p => new DeploySelection([p.Name]),
                 _ => null,
             };
         }
-        var packages = rows.SelectMany(r => r is GroupRow g ? g.Group.Packages : [r.Name])
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var packages = rows.SelectMany(r => r is FolderRow f ? FolderTree.PackagesIn(_groups, f.Name) : [r.Name])
+            .Distinct(Names).ToList();
         return packages.Count == 0 ? null : new DeploySelection(packages);
+    }
+
+    // ---- Moving things between folders ----
+
+    /// <summary>
+    /// Whether the dragged rows can be dropped there: a folder can't go inside itself, and
+    /// nothing is dropped onto itself.
+    /// </summary>
+    public bool CanDrop(IReadOnlyList<PackageListRow> dragged, PackageListRow? target)
+    {
+        ArgumentNullException.ThrowIfNull(dragged);
+        if (dragged.Count == 0 || !_session.IsConnected || (target is not null && dragged.Contains(target)))
+        {
+            return false;
+        }
+        var into = DropFolder(target);
+        return !dragged.OfType<FolderRow>().Any(f => into is not null && FolderTree.IsWithin(_groups, into, f.Name));
+    }
+
+    /// <summary>The folder a drop onto this row puts things in: the folder itself, or the package's folder.</summary>
+    private static string? DropFolder(PackageListRow? target) => target switch
+    {
+        FolderRow f => f.Name,
+        PackageRow p => p.Folder,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Drops rows onto a folder (into it, at the end), onto a package (into its folder, just
+    /// before it), or onto empty space (to the top level).
+    /// </summary>
+    public async Task DropAsync(IReadOnlyList<PackageListRow> dragged, PackageListRow? target)
+    {
+        if (!CanDrop(dragged, target))
+        {
+            return;
+        }
+        var into = DropFolder(target);
+        var before = target is PackageRow p && into is not null ? p.Name : null;
+        await MoveAsync(dragged, into, before).ConfigureAwait(true);
+    }
+
+    private async Task MoveAsync(IReadOnlyList<PackageListRow> rows, string? into, string? before)
+    {
+        var packages = rows.OfType<PackageRow>().Select(r => r.Name).ToList();
+        var folders = rows.OfType<FolderRow>().Select(r => r.Name).ToList();
+        var where = into is null ? "the top level" : into;
+        if (await _session.RunAsync($"Moving to {where}", () => _session.Server.MoveToFolderAsync(new FolderMove(packages, folders, into, before))).ConfigureAwait(true))
+        {
+            if (into is not null)
+            {
+                _expanded.Add(into);
+            }
+            await _session.RunAsync("Loading packages", LoadAsync).ConfigureAwait(true);
+        }
+    }
+
+    private async Task MoveToFolderAsync()
+    {
+        var rows = SelectedRows;
+        var moving = rows.OfType<FolderRow>().Select(r => r.Name).ToList();
+        var choices = _groups.Where(g => !moving.Any(m => FolderTree.IsWithin(_groups, g.Name, m)))
+            .Select(g => FolderTree.PathOf(_groups, g.Name)).Order(Names).ToList();
+        var picker = new MoveToFolderViewModel(rows.Count == 1 ? rows[0].Name : Format.Count(rows.Count, "item"), choices);
+        if (_session.Ui.ShowDialog(picker))
+        {
+            var into = picker.Chosen is null ? null : picker.Chosen.Split(" › ")[^1];
+            await MoveAsync(rows, into, null).ConfigureAwait(true);
+        }
+    }
+
+    private bool CanReorder(int direction)
+    {
+        if (_selected is not PackageRow { Folder: { } folder } p || !_session.IsConnected)
+        {
+            return false;
+        }
+        var list = _groups.FirstOrDefault(g => Names.Equals(g.Name, folder))?.Packages;
+        var i = list?.ToList().FindIndex(x => Names.Equals(x, p.Name)) ?? -1;
+        return i >= 0 && i + direction >= 0 && i + direction < list!.Count;
+    }
+
+    private async Task ReorderAsync(int direction)
+    {
+        if (!CanReorder(direction) || _selected is not PackageRow { Folder: { } folder } p)
+        {
+            return;
+        }
+        var list = _groups.First(g => Names.Equals(g.Name, folder)).Packages.ToList();
+        var i = list.FindIndex(x => Names.Equals(x, p.Name));
+        // Up: before the one above. Down: before the one two below (or at the end).
+        var before = direction < 0 ? list[i - 1] : i + 2 < list.Count ? list[i + 2] : null;
+        await MoveAsync([p], folder, before).ConfigureAwait(true);
+    }
+
+    private async Task NewFolderAsync()
+    {
+        // Inside the selected folder, or beside the selected package; holding the selected packages.
+        var parent = _selected switch
+        {
+            FolderRow f => f.Name,
+            PackageRow p => p.Folder,
+            _ => null,
+        };
+        var chosen = SelectedRows.OfType<PackageRow>().Select(r => r.Name).ToArray();
+        var editor = new GroupEditorViewModel(_session, [.. _packages.Select(x => x.Name)], null, chosen, parent: parent);
+        if (_session.Ui.ShowDialog(editor) && editor.Saved is { } saved)
+        {
+            if (parent is not null)
+            {
+                _expanded.Add(parent);
+            }
+            _expanded.Add(saved.Name);
+            await _session.RunAsync("Loading packages", LoadAsync).ConfigureAwait(true);
+            Select(saved.Name, group: true);
+        }
     }
 
     private Task NewFromInstallerAsync()
@@ -215,8 +530,8 @@ public sealed class PackagesViewModel : ObservableObject
     {
         switch (_selected)
         {
-            case GroupRow g:
-                await EditGroupAsync(g.Group).ConfigureAwait(true);
+            case FolderRow f:
+                await EditFolderAsync(f.Folder).ConfigureAwait(true);
                 break;
             case PackageRow p:
                 PackageSource? source = null;
@@ -311,28 +626,47 @@ public sealed class PackagesViewModel : ObservableObject
 
     private async Task DeleteAsync()
     {
-        if (SelectedRows.Count > 1)
+        var rows = SelectedRows;
+        if (rows.Count > 1)
         {
-            await DeleteSeveralAsync(SelectedRows).ConfigureAwait(true);
+            await DeleteSeveralAsync(rows).ConfigureAwait(true);
             return;
         }
-        if (_selected is GroupRow)
+        switch (_selected)
         {
-            await DeleteGroupAsync().ConfigureAwait(true);
+            case FolderRow f:
+                await DeleteFolderAsync(f).ConfigureAwait(true);
+                return;
+            case PackageRow p:
+                var text = $"Delete the package '{p.Name}' and its files?\n\nThis can't be undone. Its deployment history is kept.";
+                if (!_session.Ui.Confirm(text, "Delete package"))
+                {
+                    return;
+                }
+                if (await _session.RunAsync($"Deleting {p.Name}", () => _session.Server.DeletePackageAsync(p.Name)).ConfigureAwait(true))
+                {
+                    await _session.RunAsync("Loading packages", LoadAsync).ConfigureAwait(true);
+                }
+                return;
+        }
+    }
+
+    /// <summary>Where a deleted folder's contents go.</summary>
+    private static string UpALevel(GroupView folder) => folder.Parent is null ? "the top level" : $"'{folder.Parent}'";
+
+    private async Task DeleteFolderAsync(FolderRow f)
+    {
+        var packages = f.Folder.Packages.Count;
+        var folders = FolderTree.Children(_groups, f.Name).Count();
+        var contents = packages + folders == 0
+            ? "It's empty."
+            : $"Its {string.Join(" and ", new[] { packages > 0 ? Format.Count(packages, "package") : null, folders > 0 ? Format.Count(folders, "folder") : null }.OfType<string>())} " +
+              $"will move up to {UpALevel(f.Folder)}. No packages are deleted.";
+        if (!_session.Ui.Confirm($"Delete the folder '{f.Name}'?\n\n{contents}", "Delete folder"))
+        {
             return;
         }
-        if (_selected is not PackageRow p)
-        {
-            return;
-        }
-        var inGroups = _groups.Where(g => g.Packages.Contains(p.Name, StringComparer.OrdinalIgnoreCase)).Select(g => g.Name).ToList();
-        var text = $"Delete the package '{p.Name}' and its files?\n\nThis can't be undone. Its deployment history is kept." +
-                   (inGroups.Count > 0 ? $"\n\nIt's in {(inGroups.Count == 1 ? "the group" : "these groups")}: {string.Join(", ", inGroups)}. Those will show it as missing until you edit them." : string.Empty);
-        if (!_session.Ui.Confirm(text, "Delete package"))
-        {
-            return;
-        }
-        if (await _session.RunAsync($"Deleting {p.Name}", () => _session.Server.DeletePackageAsync(p.Name)).ConfigureAwait(true))
+        if (await _session.RunAsync("Deleting the folder", () => _session.Server.DeleteGroupAsync(f.Name)).ConfigureAwait(true))
         {
             await _session.RunAsync("Loading packages", LoadAsync).ConfigureAwait(true);
         }
@@ -341,66 +675,44 @@ public sealed class PackagesViewModel : ObservableObject
     private async Task DeleteSeveralAsync(IReadOnlyList<PackageListRow> rows)
     {
         var packages = rows.OfType<PackageRow>().Select(r => r.Name).ToList();
-        var groups = rows.OfType<GroupRow>().Select(r => r.Name).ToList();
+        var folders = rows.OfType<FolderRow>().Select(r => r.Name).ToList();
         var what = string.Join(" and ", new[]
         {
             packages.Count > 0 ? Format.Count(packages.Count, "package") + " (and their files)" : null,
-            groups.Count > 0 ? Format.Count(groups.Count, "group") : null,
+            folders.Count > 0 ? Format.Count(folders.Count, "folder") : null,
         }.Where(t => t is not null));
         var names = string.Join(Environment.NewLine, rows.Take(15).Select(r => "  " + r.Name)) + (rows.Count > 15 ? $"{Environment.NewLine}  and {rows.Count - 15} more" : string.Empty);
-        if (!_session.Ui.Confirm($"Delete {what}?{Environment.NewLine}{Environment.NewLine}{names}{Environment.NewLine}{Environment.NewLine}This can't be undone. Deployment history is kept.", "Delete"))
+        var folderNote = folders.Count > 0 ? $"{Environment.NewLine}{Environment.NewLine}What's in the folders moves up a level, unless it's being deleted too." : string.Empty;
+        if (!_session.Ui.Confirm($"Delete {what}?{Environment.NewLine}{Environment.NewLine}{names}{folderNote}{Environment.NewLine}{Environment.NewLine}This can't be undone. Deployment history is kept.", "Delete"))
         {
             return;
         }
         await _session.RunAsync($"Deleting {what}", async () =>
         {
-            foreach (var g in groups)
-            {
-                await _session.Server.DeleteGroupAsync(g).ConfigureAwait(true);
-            }
             foreach (var p in packages)
             {
                 await _session.Server.DeletePackageAsync(p).ConfigureAwait(true);
+            }
+            foreach (var f in folders)
+            {
+                await _session.Server.DeleteGroupAsync(f).ConfigureAwait(true);
             }
         }).ConfigureAwait(true);
         await _session.RunAsync("Loading packages", LoadAsync).ConfigureAwait(true);
     }
 
-    private async Task EditGroupAsync(GroupView? group)
+    private async Task EditFolderAsync(GroupView? folder)
     {
-        // A new group starts with the selected packages, if any are selected.
-        var chosen = SelectedRows.OfType<PackageRow>().Select(r => r.Name).ToArray();
-        var start = group is null && chosen.Length > 0 ? chosen : null;
-        var editor = new GroupEditorViewModel(_session, [.. _packages.Select(x => x.Name)], group, start);
+        var editor = new GroupEditorViewModel(_session, [.. _packages.Select(x => x.Name)], folder);
         if (_session.Ui.ShowDialog(editor) && editor.Saved is { } saved)
         {
+            if (folder is not null && _expanded.Remove(folder.Name))
+            {
+                _expanded.Add(saved.Name);
+            }
             await _session.RunAsync("Loading packages", LoadAsync).ConfigureAwait(true);
             Select(saved.Name, group: true);
         }
-    }
-
-    private async Task DeleteGroupAsync()
-    {
-        if (_selected is not GroupRow g ||
-            !_session.Ui.Confirm($"Delete the group '{g.Name}'?\n\nIts packages aren't affected.", "Delete group"))
-        {
-            return;
-        }
-        if (await _session.RunAsync("Deleting the group", () => _session.Server.DeleteGroupAsync(g.Name)).ConfigureAwait(true))
-        {
-            await _session.RunAsync("Loading packages", LoadAsync).ConfigureAwait(true);
-        }
-    }
-
-    private void ApplyFilter()
-    {
-        var words = _filter.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        Items.Clear();
-        foreach (var row in _all.Where(r => words.All(r.Matches)))
-        {
-            Items.Add(row);
-        }
-        OnPropertyChanged(nameof(CountText));
     }
 
     private async Task LoadPreviewAsync()
@@ -411,9 +723,9 @@ public sealed class PackagesViewModel : ObservableObject
             case null:
                 ShowPreview(null);
                 return;
-            case GroupRow g:
+            case FolderRow f:
                 _detail = null;
-                ShowGroup(g.Group);
+                ShowFolder(f.Folder);
                 return;
             case PackageRow p:
                 PackageDetail? detail = null;
@@ -426,26 +738,31 @@ public sealed class PackagesViewModel : ObservableObject
         }
     }
 
-    private void ShowGroup(GroupView group)
+    /// <summary>A folder's preview: everything deploying it deploys, in order.</summary>
+    private void ShowFolder(GroupView folder)
     {
         PreviewSteps.Clear();
         PreviewConditions.Clear();
-        for (var i = 0; i < group.Packages.Count; i++)
+        var all = FolderTree.PackagesIn(_groups, folder.Name);
+        var problems = FolderProblems(folder.Name);
+        for (var i = 0; i < all.Count; i++)
         {
-            var name = group.Packages[i];
-            var summary = _packages.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-            var problems = group.Problems.Where(p => p.StartsWith(name + ":", StringComparison.OrdinalIgnoreCase) || p.Contains($"'{name}'", StringComparison.OrdinalIgnoreCase)).ToList();
+            var name = all[i];
+            var summary = _packages.FirstOrDefault(p => Names.Equals(p.Name, name));
+            var mine = problems.Where(p => p.StartsWith(name + ":", StringComparison.OrdinalIgnoreCase) || p.Contains($"'{name}'", StringComparison.OrdinalIgnoreCase)).ToList();
+            var inner = FolderTree.FolderOf(_groups, name);
             var text = summary is null
                 ? "Missing"
-                : $"{(string.IsNullOrEmpty(summary.Version) ? string.Empty : summary.Version + ", ")}{Format.Count(summary.Steps, "step")}";
-            PreviewSteps.Add(new StepPreview(new StepDetail(i + 1, name, "Package", summary is not null, text, []), problems.Count > 0 ? string.Join(" ", problems) : null));
+                : $"{(string.IsNullOrEmpty(summary.Version) ? string.Empty : summary.Version + ", ")}{Format.Count(summary.Steps, "step")}" +
+                  (inner is not null && !Names.Equals(inner, folder.Name) ? $", in {inner}" : string.Empty);
+            PreviewSteps.Add(new StepPreview(new StepDetail(i + 1, name, "Package", summary is not null, text, []), mine.Count > 0 ? string.Join(" ", mine) : null));
         }
-        PreviewConditions.Add(group.ContinueAfterFailure
+        PreviewConditions.Add(folder.ContinueAfterFailure
             ? "The rest of that package is skipped, and the next package still runs."
             : "Nothing more runs on that computer.");
-        if (!string.IsNullOrWhiteSpace(group.Description))
+        if (!string.IsNullOrWhiteSpace(folder.Description))
         {
-            PreviewConditions.Add(group.Description);
+            PreviewConditions.Add(folder.Description);
         }
         RaisePreview();
     }
@@ -486,21 +803,33 @@ public sealed class PackagesViewModel : ObservableObject
     public PackageDetail? Detail => _detail;
 }
 
-/// <summary>A row on the Packages screen: a package or a group.</summary>
-public abstract class PackageListRow : ISelectable
+/// <summary>A row on the Packages screen: a folder or a package, indented by how deep it is.</summary>
+public abstract class PackageListRow(int depth) : ObservableObject, ISelectable
 {
+    private bool _isDropTarget;
+    private bool _isDropBefore;
+
     public bool IsSelected { get; set; }
 
     public abstract string Name { get; }
 
     public abstract bool IsGroup { get; }
 
-    /// <summary>Segoe MDL2 Assets glyph: a box for a package, stacked boxes for a group.</summary>
-    public string Icon => IsGroup ? "" : "";
+    /// <summary>How many folders it's inside.</summary>
+    public int Depth { get; } = depth;
+
+    /// <summary>The space before the row's chevron, for its depth.</summary>
+    public double Indent => Depth * 18;
+
+    /// <summary>Segoe MDL2 Assets glyph: a box for a package; a folder, open or closed.</summary>
+    public abstract string Icon { get; }
+
+    /// <summary>A chevron, right when closed, down when open; nothing for a package.</summary>
+    public virtual string Chevron => string.Empty;
 
     public abstract string Version { get; }
 
-    /// <summary>Steps for a package; the number of packages for a group.</summary>
+    /// <summary>Steps for a package; for a folder, how many packages deploying it deploys.</summary>
     public abstract string StepsText { get; }
 
     public abstract string Source { get; }
@@ -509,19 +838,39 @@ public abstract class PackageListRow : ISelectable
 
     public abstract string Description { get; }
 
-    internal virtual bool Matches(string word) =>
-        Name.Contains(word, StringComparison.OrdinalIgnoreCase) ||
-        Source.Contains(word, StringComparison.OrdinalIgnoreCase) ||
-        Description.Contains(word, StringComparison.OrdinalIgnoreCase);
+    /// <summary>"3 packages" beside a folder's name; nothing for a package.</summary>
+    public virtual string CountText => string.Empty;
+
+    /// <summary>Opens or closes a folder; null for a package.</summary>
+    public virtual Command? ToggleCommand => null;
+
+    /// <summary>Something being dragged would go into this folder.</summary>
+    public bool IsDropTarget
+    {
+        get => _isDropTarget;
+        set => Set(ref _isDropTarget, value);
+    }
+
+    /// <summary>Something being dragged would go just above this package.</summary>
+    public bool IsDropBefore
+    {
+        get => _isDropBefore;
+        set => Set(ref _isDropBefore, value);
+    }
 }
 
-public sealed class PackageRow(PackageSummary summary) : PackageListRow
+public sealed class PackageRow(PackageSummary summary, int depth = 0, string? folder = null) : PackageListRow(depth)
 {
     public PackageSummary Summary { get; } = summary;
+
+    /// <summary>The folder it's in, or null at the top level.</summary>
+    public string? Folder { get; } = folder;
 
     public override string Name => Summary.Name;
 
     public override bool IsGroup => false;
+
+    public override string Icon => "\uE7B8";
 
     public override string Version => Summary.Version ?? string.Empty;
 
@@ -533,33 +882,58 @@ public sealed class PackageRow(PackageSummary summary) : PackageListRow
 
     public override string Description => Summary.Description ?? string.Empty;
 
-    internal override bool Matches(string word) =>
-        base.Matches(word) || (Summary.Source?.Contains(word, StringComparison.OrdinalIgnoreCase) ?? false);
+    internal static bool Matches(PackageSummary p, string word) =>
+        p.Name.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+        (p.Description?.Contains(word, StringComparison.OrdinalIgnoreCase) ?? false) ||
+        (p.WinGetId?.Contains(word, StringComparison.OrdinalIgnoreCase) ?? false) ||
+        (p.Source?.Contains(word, StringComparison.OrdinalIgnoreCase) ?? false) ||
+        (string.IsNullOrEmpty(p.WinGetId) ? "Your package" : "Library").Contains(word, StringComparison.OrdinalIgnoreCase);
 }
 
-public sealed class GroupRow(GroupView group) : PackageListRow
+/// <summary>A folder, which opens to show what's in it.</summary>
+public sealed class FolderRow : PackageListRow
 {
-    public GroupView Group { get; } = group;
+    public FolderRow(GroupView folder, int depth, bool isExpanded, int packageCount, Action<string> toggle) : base(depth)
+    {
+        Folder = folder;
+        IsExpanded = isExpanded;
+        PackageCount = packageCount;
+        _toggle = new Command(() => toggle(folder.Name));
+    }
 
-    public override string Name => Group.Name;
+    private readonly Command _toggle;
+
+    public GroupView Folder { get; }
+
+    public bool IsExpanded { get; }
+
+    /// <summary>Every package deploying it deploys, including those in folders inside it.</summary>
+    public int PackageCount { get; }
+
+    public override Command ToggleCommand => _toggle;
+
+    public override string Name => Folder.Name;
 
     public override bool IsGroup => true;
 
+    public override string Icon => IsExpanded ? "\uE838" : "\uE8B7";
+
+    public override string Chevron => IsExpanded ? "\uE70D" : "\uE76C";
+
     public override string Version => string.Empty;
 
-    public override string StepsText => Format.Count(Group.Packages.Count, "package");
+    public override string StepsText => string.Empty;
 
-    public override string Source => "Group";
+    public override string CountText => Format.Count(PackageCount, "package");
+
+    public override string Source => string.Empty;
 
     public override string Updated => string.Empty;
 
-    public override string Description => Group.Description ?? string.Join(", ", Group.Packages);
-
-    internal override bool Matches(string word) =>
-        base.Matches(word) || Group.Packages.Any(p => p.Contains(word, StringComparison.OrdinalIgnoreCase));
+    public override string Description => Folder.Description ?? string.Empty;
 }
 
-/// <summary>A step (or, for a group, a package) in the preview.</summary>
+/// <summary>A step (or, for a folder, a package) in the preview.</summary>
 public sealed class StepPreview(StepDetail step, string? problem = null)
 {
     public string Number => step.Number + ".";

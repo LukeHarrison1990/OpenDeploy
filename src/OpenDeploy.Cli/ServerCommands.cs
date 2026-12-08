@@ -22,7 +22,7 @@ internal static class ServerCommands
 
     public static async Task<int> Deploy(CommandLine cl, CancellationToken ct)
     {
-        var group = cl.Option("group");
+        var group = cl.Option("folder") ?? cl.Option("group");
         var package = group is null ? cl.Required(1, "package name") : null;
         var names = new List<string>(OpenDeploy.Engine.TargetList.Build(cl.PositionalsFrom(group is null ? 2 : 1), cl.Option("file")));
         var ad = new DirectoryQueryDto(cl.Option("ad-ou"), cl.Option("ad-group"), cl.Option("ad-filter"), cl.Flag("include-disabled"), cl.Flag("ad-all"));
@@ -36,7 +36,7 @@ internal static class ServerCommands
             throw new UsageException("No computers selected.");
         }
         var status = await client.GetStatusAsync(ct).ConfigureAwait(false);
-        Console.WriteLine($"Deploy {(group is null ? $"'{package}'" : $"the group '{group}'")} to {targets.Count} computer(s) through the OpenDeploy Server, as {status.Account}.");
+        Console.WriteLine($"Deploy {(group is null ? $"'{package}'" : $"the folder '{group}'")} to {targets.Count} computer(s) through the OpenDeploy Server, as {status.Account}.");
         if (!cl.Flag("yes"))
         {
             Console.Write("Continue? [y/N] ");

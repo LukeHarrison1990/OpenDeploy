@@ -53,7 +53,7 @@ Everything lives under one data folder: `C:\ProgramData\OpenDeploy` by default, 
 ```
 Packages\<name>\package.yaml   package definition (see package-format.md)
 Packages\<name>\files\         installers and other files the steps use
-Groups\<name>.yaml              package groups: packages deployed together, in order
+Groups\<name>.yaml              package folders: each package in one, deployed in order (called groups before)
 History\                       deployment results, one JSON file each (moving to SQLite with scheduling)
 Logs\                          server logs, kept 30 days
 server.json                    who may use the server

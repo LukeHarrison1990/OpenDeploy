@@ -34,12 +34,8 @@ internal static class Api
             var saved = repo.SaveEdited(PackageYaml.Parse(request.Yaml), request.OldName);
             if (request.OldName is { } old && !old.Equals(saved.Name, StringComparison.OrdinalIgnoreCase))
             {
-                // Groups follow a renamed package.
-                foreach (var g in groups.List().Where(g => g.Packages.Contains(old, StringComparer.OrdinalIgnoreCase)))
-                {
-                    g.Packages = [.. g.Packages.Select(p => p.Equals(old, StringComparison.OrdinalIgnoreCase) ? saved.Name : p)];
-                    groups.Save(g, g.Name);
-                }
+                // The folder follows a renamed package.
+                groups.RenamePackage(old, saved.Name);
             }
             return new PackageSaved(saved.Name, new PackageValidator(repo).Validate(saved));
         });
@@ -50,9 +46,11 @@ internal static class Api
             return new PackageSaved(copy.Name, new PackageValidator(repo).Validate(copy));
         });
 
-        api.MapDelete("/packages/{name}", (string name, PackageRepository repo) =>
+        api.MapDelete("/packages/{name}", (string name, PackageRepository repo, GroupRepository groups) =>
         {
-            repo.Delete(name);
+            var deleted = repo.Get(name).Name;
+            repo.Delete(deleted);
+            groups.RemovePackage(deleted);
             return Results.NoContent();
         });
 
@@ -103,10 +101,25 @@ internal static class Api
             {
                 Name = save.Name,
                 Description = save.Description,
+                Parent = save.Parent,
                 Packages = [.. save.Packages.Select(p => repo.Get(p).Name)], // each must exist; use its exact name
                 ContinueAfterFailure = save.ContinueAfterFailure,
             };
             return GroupView(groups.Save(group, save.OldName), repo);
+        });
+
+        api.MapPost("/folders/move", (FolderMove move, GroupRepository groups, PackageRepository repo) =>
+        {
+            groups.Move([.. move.Packages.Select(p => repo.Get(p).Name)], move.Folders, move.Folder, move.Before);
+            return Results.NoContent();
+        });
+
+        api.MapGet("/folders/notes", (ServerSettings settings) => FolderNotes.Read(settings.Paths));
+
+        api.MapDelete("/folders/notes", (ServerSettings settings) =>
+        {
+            FolderNotes.Clear(settings.Paths);
+            return Results.NoContent();
         });
 
         api.MapDelete("/groups/{name}", (string name, GroupRepository groups) =>
@@ -133,7 +146,12 @@ internal static class Api
             if (!string.IsNullOrWhiteSpace(request.Group))
             {
                 var group = groups.Get(request.Group);
-                started = deployments.Start(group.Packages, group.Name, group.ContinueAfterFailure, targets, options);
+                var packages = groups.PackagesIn(group.Name);
+                if (packages.Count == 0)
+                {
+                    throw new ArgumentException($"The folder '{group.Name}' has no packages in it.");
+                }
+                started = deployments.Start(packages, group.Name, group.ContinueAfterFailure, targets, options);
             }
             else if (request.Packages is { Count: > 0 } packages)
             {
@@ -141,7 +159,7 @@ internal static class Api
             }
             else
             {
-                started = deployments.Start(request.Package ?? throw new ArgumentException("Choose a package or group to deploy."), targets, options);
+                started = deployments.Start(request.Package ?? throw new ArgumentException("Choose a package or folder to deploy."), targets, options);
             }
             return Results.Accepted($"/api/deployments/{started.Id}", started);
         });
@@ -219,7 +237,7 @@ internal static class Api
     }
 
     private static GroupView GroupView(PackageGroup g, PackageRepository repo) =>
-        new(g.Name, g.Description, g.Packages, g.ContinueAfterFailure, GroupRepository.Problems(g, repo));
+        new(g.Name, g.Description, g.Packages, g.ContinueAfterFailure, GroupRepository.Problems(g, repo), g.Parent);
 
     private static IDirectoryLookup RequireDirectory(IDirectoryLookup? directory) =>
         directory ?? throw new PlatformNotSupportedException("Browsing Active Directory needs the server to run on Windows.");

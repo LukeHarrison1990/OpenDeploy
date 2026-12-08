@@ -9,7 +9,7 @@ public sealed class DeployViewModel : DialogViewModel
 {
     private readonly Session _session;
     private readonly Dictionary<string, PackageDetail?> _details = new(StringComparer.OrdinalIgnoreCase);
-    private List<GroupView> _groups;
+    private readonly List<GroupView> _groups;
     private GroupView? _group;
     private bool _settingGroup;
     private string _targetsText = string.Empty;
@@ -33,10 +33,9 @@ public sealed class DeployViewModel : DialogViewModel
         AddFromDirectoryCommand = new Command(AddFromDirectory);
         ClearCommand = new Command(() => TargetsText = string.Empty, () => _targetsText.Length > 0);
         DeployCommand = new AsyncCommand(DeployAsync, () => Selection.Count > 0 && Computers.Count > 0 && !HasProblems);
-        SaveAsGroupCommand = new AsyncCommand(SaveAsGroupAsync, () => Selection.Count > 1 && _group is null);
 
         var named = selection?.Group is { } g ? _groups.FirstOrDefault(x => x.Name.Equals(g, StringComparison.OrdinalIgnoreCase)) : null;
-        if (named is not null && named.Packages.SequenceEqual(selection!.Packages, StringComparer.OrdinalIgnoreCase))
+        if (named is not null && FolderTree.PackagesIn(_groups, named.Name).SequenceEqual(selection!.Packages, StringComparer.OrdinalIgnoreCase))
         {
             Group = named;
         }
@@ -53,7 +52,7 @@ public sealed class DeployViewModel : DialogViewModel
 
     public IReadOnlyList<GroupView> Groups => _groups;
 
-    /// <summary>A saved group to start from. Changing the list afterwards makes it a one-off.</summary>
+    /// <summary>A folder to start from: everything in it, top to bottom. Changing the list afterwards makes it a one-off.</summary>
     public GroupView? Group
     {
         get => _group;
@@ -62,7 +61,7 @@ public sealed class DeployViewModel : DialogViewModel
             if (Set(ref _group, value) && value is not null)
             {
                 _settingGroup = true;
-                Selection.Replace(value.Packages);
+                Selection.Replace(FolderTree.PackagesIn(_groups, value.Name));
                 Selection.ContinueAfterFailure = value.ContinueAfterFailure;
                 _settingGroup = false;
                 OnSelectionChanged();
@@ -74,12 +73,12 @@ public sealed class DeployViewModel : DialogViewModel
 
     public bool HasGroups => _groups.Count > 0;
 
-    /// <summary>Deploying a saved group as it is.</summary>
+    /// <summary>Deploying a folder as it is.</summary>
     public bool IsGroup => _group is not null;
 
     public string GroupNote => _group is null
         ? string.Empty
-        : $"Deploying the group '{_group.Name}'. Changing the list makes this a one-off deployment; the group stays as it is.";
+        : $"Deploying the folder '{_group.Name}': everything in it, top to bottom. Changing the list makes this a one-off deployment; the folder stays as it is.";
 
     /// <summary>The single package, when there's just one (for convenience).</summary>
     public string? Package
@@ -99,7 +98,7 @@ public sealed class DeployViewModel : DialogViewModel
             var names = Selection.Names;
             if (names.Count == 0)
             {
-                return "Add the package to deploy, or choose a group.";
+                return "Add the package to deploy, or choose a folder.";
             }
             var details = names.Select(n => _details.GetValueOrDefault(n)).ToList();
             if (details.Any(d => d is null))
@@ -187,13 +186,9 @@ public sealed class DeployViewModel : DialogViewModel
 
     public AsyncCommand DeployCommand { get; }
 
-    public AsyncCommand SaveAsGroupCommand { get; }
 
     /// <summary>The new deployment's ID, once started.</summary>
     public string? StartedId { get; private set; }
-
-    /// <summary>True if a group was saved from here (so the Packages screen should reload).</summary>
-    public bool GroupsChanged { get; private set; }
 
     public void AddComputers(IEnumerable<string> names) =>
         TargetsText = string.Join(Environment.NewLine, ComputerNames.Parse([_targetsText, .. names]));
@@ -201,7 +196,7 @@ public sealed class DeployViewModel : DialogViewModel
     private void OnSelectionChanged()
     {
         if (!_settingGroup && _group is not null &&
-            !(_group.Packages.SequenceEqual(Selection.Names, StringComparer.OrdinalIgnoreCase) && _group.ContinueAfterFailure == Selection.ContinueAfterFailure))
+            !(FolderTree.PackagesIn(_groups, _group.Name).SequenceEqual(Selection.Names, StringComparer.OrdinalIgnoreCase) && _group.ContinueAfterFailure == Selection.ContinueAfterFailure))
         {
             _group = null;
             OnPropertyChanged(nameof(Group));
@@ -265,19 +260,6 @@ public sealed class DeployViewModel : DialogViewModel
         if (_session.Ui.ShowDialog(picker))
         {
             AddComputers(picker.Results);
-        }
-    }
-
-    private async Task SaveAsGroupAsync()
-    {
-        var editor = new GroupEditorViewModel(_session, Selection.Available, null, Selection.Names, Selection.ContinueAfterFailure);
-        if (_session.Ui.ShowDialog(editor) && editor.Saved is { } saved)
-        {
-            GroupsChanged = true;
-            _groups = [.. _groups.Append(saved).OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase)];
-            OnPropertyChanged(nameof(Groups));
-            OnPropertyChanged(nameof(HasGroups));
-            Group = saved;
         }
     }
 

@@ -314,6 +314,37 @@ public sealed class ServerTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task Folders_hold_each_package_once_and_deploy_the_folders_inside_them()
+    {
+        var bye = Repo.Create("Bye");
+        bye.Definition.Steps.Add(new PackageStep { Name = "Say bye", Type = StepTypes.Command, Command = "echo bye" });
+        PackageRepository.Save(bye.Directory, bye.Definition);
+
+        await Client.SaveGroupAsync(new GroupSave("Staff", null, ["Hello"], true));
+        await Client.SaveGroupAsync(new GroupSave("Leavers", null, ["Bye"], true, Parent: "Staff"));
+        var folders = await Client.GetGroupsAsync();
+        Assert.Equal("Staff", folders.Single(f => f.Name == "Leavers").Parent);
+
+        // Moving takes a package out of the folder it was in.
+        await Client.MoveToFolderAsync(new FolderMove(["hello"], [], "Leavers", Before: "Bye"));
+        folders = await Client.GetGroupsAsync();
+        Assert.Empty(folders.Single(f => f.Name == "Staff").Packages);
+        Assert.Equal(new[] { "Hello", "Bye" }, folders.Single(f => f.Name == "Leavers").Packages);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ServerException>(() => Client.MoveToFolderAsync(new FolderMove([], ["Staff"], "Leavers")))).StatusCode);
+
+        // Deploying a folder deploys the folders inside it.
+        var started = await Client.StartDeploymentAsync(new DeploymentRequest(null, new TargetQuery(["PC1"]), Group: "staff"));
+        var view = await WaitForCompletion(started.Id);
+        Assert.Equal(new[] { "Hello", "Bye" }, view.Summary.Packages);
+
+        // Deleting a package takes it out of its folder; deleting a folder moves what's in it up.
+        await Client.DeletePackageAsync("Bye");
+        await Client.DeleteGroupAsync("Leavers");
+        Assert.Equal(new[] { "Hello" }, Assert.Single(await Client.GetGroupsAsync()).Packages);
+        Assert.Empty(await Client.GetFolderNotesAsync());
+    }
+
+    [Fact]
     public async Task Shows_live_progress_and_can_cancel()
     {
         Host("SLOW").Processes.Delay = TimeSpan.FromSeconds(20);

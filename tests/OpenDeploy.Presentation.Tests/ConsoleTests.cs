@@ -47,7 +47,7 @@ public sealed class ConsoleTests : IDisposable
         Assert.Equal(2, _main.Packages.Items.Count);
         _main.Packages.Filter = "text  notepad";
         Assert.Equal("Notepad++", Assert.Single(_main.Packages.Items).Name);
-        Assert.Equal("1 shown of 3 packages", _main.Packages.CountText);
+        Assert.Equal("1 found of 3 packages", _main.Packages.CountText);
 
         // Reloading keeps the filter and the selection.
         _main.Packages.Selected = _main.Packages.Items[0];

@@ -50,9 +50,19 @@ public partial class MainWindow : Window
         base.OnClosing(e);
     }
 
+    /// <summary>Double-clicking a folder opens or closes it; a package opens in the editor.</summary>
     private void PackageRow_DoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Left && _model.Packages.EditCommand.CanExecute(null))
+        if (e.ChangedButton != MouseButton.Left)
+        {
+            return;
+        }
+        if ((sender as FrameworkElement)?.DataContext is FolderRow folder)
+        {
+            _model.Packages.Toggle(folder.Name);
+            e.Handled = true;
+        }
+        else if (_model.Packages.EditCommand.CanExecute(null))
         {
             _model.Packages.EditCommand.Execute(null);
             e.Handled = true;

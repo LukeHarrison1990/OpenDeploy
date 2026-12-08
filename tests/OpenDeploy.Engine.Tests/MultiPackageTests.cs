@@ -188,7 +188,8 @@ public sealed class MultiPackageTests : IDisposable
 
         Assert.Contains("already", Assert.Throws<ArgumentException>(() => groups.Save(new PackageGroup { Name = "NEW STARTER: pc", Packages = ["7-Zip"] })).Message,
             StringComparison.Ordinal);
-        Assert.Throws<ArgumentException>(() => groups.Save(new PackageGroup { Name = "Empty" }));
+        Assert.Empty(groups.Save(new PackageGroup { Name = "Empty" }).Packages);   // a folder can be empty
+        groups.Delete("Empty");
 
         g.Packages.Add("Gone");
         g.Name = "Starter";

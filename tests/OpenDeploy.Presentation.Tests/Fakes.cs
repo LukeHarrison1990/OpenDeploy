@@ -157,18 +157,81 @@ internal sealed class FakeServer : IOpenDeployServer
         Ok(0);
         if (GroupList.Any(g => g.Name.Equals(group.Name, StringComparison.OrdinalIgnoreCase) && !g.Name.Equals(group.OldName, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new ServerException($"There's already a group called '{group.Name}'.", 400);
+            throw new ServerException($"There's already a folder called '{group.Name}'.", 400);
         }
-        GroupList.RemoveAll(g => g.Name.Equals(group.OldName ?? group.Name, StringComparison.OrdinalIgnoreCase));
-        var view = new GroupView(group.Name, group.Description, group.Packages, group.ContinueAfterFailure, []);
-        GroupList.Add(view);
+        var at = GroupList.FindIndex(g => g.Name.Equals(group.OldName ?? group.Name, StringComparison.OrdinalIgnoreCase));
+        var view = new GroupView(group.Name, group.Description, group.Packages, group.ContinueAfterFailure, [], group.Parent);
+        if (at >= 0)
+        {
+            GroupList[at] = view;
+        }
+        else
+        {
+            GroupList.Add(view);
+        }
+        // A package lives in one folder; folders inside a renamed one follow it.
+        for (var i = 0; i < GroupList.Count; i++)
+        {
+            var g = GroupList[i];
+            if (ReferenceEquals(g, view))
+            {
+                continue;
+            }
+            var parent = group.OldName is not null && group.OldName.Equals(g.Parent, StringComparison.OrdinalIgnoreCase) ? group.Name : g.Parent;
+            GroupList[i] = g with { Packages = [.. g.Packages.Where(p => !group.Packages.Contains(p, StringComparer.OrdinalIgnoreCase))], Parent = parent };
+        }
         return Reply(view);
     }
 
     public Task DeleteGroupAsync(string name, CancellationToken ct = default)
     {
         Ok(0);
-        GroupList.RemoveAll(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var gone = GroupList.Single(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        GroupList.Remove(gone);
+        for (var i = 0; i < GroupList.Count; i++)
+        {
+            var g = GroupList[i];
+            if (gone.Name.Equals(g.Parent, StringComparison.OrdinalIgnoreCase))
+            {
+                GroupList[i] = g with { Parent = gone.Parent };
+            }
+            else if (gone.Parent is not null && g.Name.Equals(gone.Parent, StringComparison.OrdinalIgnoreCase))
+            {
+                GroupList[i] = g with { Packages = [.. g.Packages, .. gone.Packages] };
+            }
+        }
+        return Task.CompletedTask;
+    }
+
+    public List<FolderMove> Moves { get; } = [];
+
+    public Task MoveToFolderAsync(FolderMove move, CancellationToken ct = default)
+    {
+        Ok(0);
+        Moves.Add(move);
+        for (var i = 0; i < GroupList.Count; i++)
+        {
+            var g = GroupList[i];
+            var packages = g.Packages.Where(p => !move.Packages.Contains(p, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (g.Name.Equals(move.Folder, StringComparison.OrdinalIgnoreCase))
+            {
+                var before = move.Before is null ? -1 : packages.FindIndex(p => p.Equals(move.Before, StringComparison.OrdinalIgnoreCase));
+                packages.InsertRange(before < 0 ? packages.Count : before, move.Packages);
+            }
+            var parent = move.Folders.Contains(g.Name, StringComparer.OrdinalIgnoreCase) ? move.Folder : g.Parent;
+            GroupList[i] = g with { Packages = packages, Parent = parent };
+        }
+        return Task.CompletedTask;
+    }
+
+    /// <summary>What the server says changed when groups became folders.</summary>
+    public List<string> FolderNotes { get; } = [];
+
+    public Task<List<string>> GetFolderNotesAsync(CancellationToken ct = default) => Reply(FolderNotes.ToList());
+
+    public Task ClearFolderNotesAsync(CancellationToken ct = default)
+    {
+        FolderNotes.Clear();
         return Task.CompletedTask;
     }
 
@@ -222,7 +285,7 @@ internal sealed class FakeServer : IOpenDeployServer
     {
         Ok(0);
         var group = request.Group is null ? null : GroupList.Single(g => g.Name.Equals(request.Group, StringComparison.OrdinalIgnoreCase));
-        IReadOnlyList<string> names = group?.Packages ?? request.Packages ?? [request.Package!];
+        IReadOnlyList<string> names = group is not null ? FolderTree.PackagesIn(GroupList, group.Name) : request.Packages ?? [request.Package!];
         foreach (var name in names)
         {
             if (!Packages.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))

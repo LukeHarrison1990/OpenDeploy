@@ -86,7 +86,7 @@
                 <CheckBox Content="{Binding GroupsLabel}" IsChecked="{Binding MakeGroups}"/>
                 <TextBlock Text="{Binding GroupsText}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="20,2,0,6"/>
                 <DockPanel>
-                    <TextBlock Text="If a package or group with the same name is already here:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="If a package or folder with the same name is already here:" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <ComboBox ItemsSource="{Binding IfExistsChoices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding IfExists}" Width="260" HorizontalAlignment="Left"/>
                 </DockPanel>
             </StackPanel>

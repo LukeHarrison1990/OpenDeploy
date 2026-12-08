@@ -113,15 +113,20 @@ public static class PackageImport
         }
 
         var groupNames = new HashSet<string>(groups.List().Select(g => g.Name), StringComparer.OrdinalIgnoreCase);
+        // Folders that end up with another name here, so the folders inside them still find them.
+        var folderNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in newGroups)
         {
             var members = group.Packages
                 .Where(p => names.ContainsKey(p) && (outcome.Imported.Contains(names[p], StringComparer.OrdinalIgnoreCase) || packages.Find(names[p]) is not null))
                 .Select(p => names[p]).ToList();
-            if (members.Count == 0)
+            if (members.Count == 0 && group.Packages.Count > 0)
             {
-                continue;
+                continue;   // none of its packages came in (a folder that only holds folders still does)
             }
+            var parent = group.Parent is null ? null
+                : folderNames.TryGetValue(group.Parent, out var renamed) ? renamed
+                : groupNames.Contains(group.Parent) ? group.Parent : null;
             var name = group.Name.Trim();
             string? replacing = null;
             if (groupNames.Contains(name))
@@ -129,7 +134,8 @@ public static class PackageImport
                 switch (options.IfExists)
                 {
                     case IfExists.Skip:
-                        outcome.Skipped.Add($"group {name}");
+                        outcome.Skipped.Add($"folder {name}");
+                        folderNames[group.Name] = name;   // the one here stands in for it
                         continue;
                     case IfExists.Replace:
                         replacing = name;
@@ -145,15 +151,17 @@ public static class PackageImport
                 {
                     Name = name,
                     Description = group.Description,
+                    Parent = parent,
                     Packages = members,
                     ContinueAfterFailure = group.ContinueAfterFailure,
                 }, replacing);
                 groupNames.Add(name);
+                folderNames[group.Name] = name;
                 outcome.Groups.Add(name);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
-                outcome.Problems.Add($"Group {group.Name}: {ex.Message}");
+                outcome.Problems.Add($"Folder {group.Name}: {ex.Message}");
             }
         }
         return outcome;

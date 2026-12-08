@@ -41,7 +41,7 @@
         <li><a href="#installing">Installing</a></li>
         <li><a href="#console">The console</a></li>
         <li><a href="#packages">Packages</a></li>
-        <li><a href="#groups">Package groups</a></li>
+        <li><a href="#groups">Folders</a></li>
         <li><a href="#library">The package library</a></li>
         <li><a href="#deploying">Deploying</a></li>
         <li><a href="#results">Following a deployment</a></li>
@@ -207,23 +207,25 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
             <g font-family="Schibsted Grotesk, sans-serif" font-size="12" fill="#565C73">
               <rect x="180" y="66" width="520" height="26" fill="#fff" stroke="#E1E4EF"/>
               <text x="190" y="83" font-weight="700" fill="#171A2B">Name</text><text x="400" y="83" font-weight="700" fill="#171A2B">Version</text><text x="480" y="83" font-weight="700" fill="#171A2B">Steps</text>
-              <rect x="180" y="92" width="520" height="24" fill="#EEF0FF" stroke="#E1E4EF"/>
-              <text x="190" y="108" fill="#171A2B">7-Zip</text><text x="400" y="108">24.09</text><text x="480" y="108">1</text>
-              <rect x="180" y="116" width="520" height="24" fill="#fff" stroke="#E1E4EF"/>
-              <text x="190" y="132">Google Chrome</text><text x="400" y="132">131.0</text><text x="480" y="132">1</text>
-              <rect x="180" y="140" width="520" height="24" fill="#fff" stroke="#E1E4EF"/>
-              <text x="190" y="156">New starter PC (group)</text><text x="480" y="156">5 packages</text>
-              <rect x="180" y="184" width="520" height="166" fill="#fff" stroke="#E1E4EF"/>
-              <text x="196" y="210" font-weight="700" fill="#171A2B">7-Zip 24.09</text>
-              <text x="196" y="232">Conditions: Architecture is x64</text>
-              <text x="196" y="252">1. Install 7z2409-x64.msi</text>
+              <rect x="180" y="92" width="520" height="22" fill="#FAFBFC" stroke="#E1E4EF"/>
+              <text x="188" y="107" font-size="9" fill="#565C73">▾</text><text x="202" y="107" fill="#171A2B">Utilities</text><text x="252" y="107">2 packages</text>
+              <rect x="180" y="114" width="520" height="22" fill="#EEF0FF" stroke="#E1E4EF"/>
+              <text x="216" y="129" fill="#171A2B">7-Zip</text><text x="400" y="129">24.09</text><text x="480" y="129">1</text>
+              <rect x="180" y="136" width="520" height="22" fill="#fff" stroke="#E1E4EF"/>
+              <text x="216" y="151">Notepad++</text><text x="400" y="151">8.7</text><text x="480" y="151">1</text>
+              <rect x="180" y="158" width="520" height="22" fill="#FAFBFC" stroke="#E1E4EF"/>
+              <text x="188" y="173" font-size="9" fill="#565C73">▸</text><text x="202" y="173" fill="#171A2B">New starter PC</text><text x="292" y="173">5 packages</text>
+              <rect x="180" y="190" width="520" height="160" fill="#fff" stroke="#E1E4EF"/>
+              <text x="196" y="214" font-weight="700" fill="#171A2B">7-Zip 24.09</text>
+              <text x="196" y="236">Conditions: Architecture is x64</text>
+              <text x="196" y="256">1. Install 7z2409-x64.msi</text>
             </g>
             <rect x="160" y="370" width="560" height="30" fill="#fff"/>
             <line x1="160" y1="370" x2="720" y2="370" stroke="#E1E4EF"/>
             <text x="176" y="390" font-family="Schibsted Grotesk, sans-serif" font-size="11" fill="#565C73">Ready</text>
             <text x="560" y="390" font-family="Schibsted Grotesk, sans-serif" font-size="11" fill="#565C73">C:\ProgramData\OpenDeploy</text>
           </svg>
-          <figcaption>The console, showing the Packages screen.</figcaption>
+          <figcaption>The console, showing the Packages screen, with the Utilities folder open.</figcaption>
         </figure>
 
         <h3>Finding your way around</h3>
@@ -252,7 +254,7 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
       <!-- 5 -->
       <section class="chapter" id="packages">
         <h2>Packages</h2>
-        <p>A package is what you deploy: one or more <strong>steps</strong> that run in order, <strong>conditions</strong> that decide which computers it runs on, and the <strong>files</strong> it needs. The <span class="ui">Packages</span> screen lists your packages and groups. Select one to see its steps and conditions in plain English, and any problems that would stop it deploying.</p>
+        <p>A package is what you deploy: one or more <strong>steps</strong> that run in order, <strong>conditions</strong> that decide which computers it runs on, and the <strong>files</strong> it needs. The <span class="ui">Packages</span> screen lists your packages in their folders (see <a href="#groups">Folders</a>). Select one to see its steps and conditions in plain English, and any problems that would stop it deploying.</p>
 
         <h3>Starting a package from an installer</h3>
         <p>This is the quickest way to make a package.</p>
@@ -315,7 +317,7 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
         <p>Tick <span class="ui">Also copy everything in the installer's folder</span> for installers that need the files beside them. To keep a copy in the package instead, choose <span class="ui">Copy into package</span> on the step, or tick <span class="ui">Copy new installers into the package</span> on the <span class="ui">Options</span> tab.</p>
 
         <h3>Duplicating and deleting</h3>
-        <p><span class="ui">Duplicate</span> copies a package and its files under a new name. <span class="ui">Delete</span> removes the packages you've selected, after asking once. Groups that used a deleted package say so.</p>
+        <p><span class="ui">Duplicate</span> copies a package and its files under a new name. <span class="ui">Delete</span> removes the packages you've selected, after asking once.</p>
 
         <h3>Where packages are kept</h3>
         <p>Each package is a folder in <code>C:\ProgramData\OpenDeploy\Packages</code> on the server, holding a <code>package.yaml</code> file and a <code>files</code> folder. You can read and edit <code>package.yaml</code> in any text editor, and keep the folder in Git. The format is described in <a href="https://github.com/LukeHarrison1990/OpenDeploy/blob/main/docs/package-format.md">package-format.md</a>.</p>
@@ -323,14 +325,39 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
 
       <!-- 6 -->
       <section class="chapter" id="groups">
-        <h2>Package groups</h2>
-        <p>A group is a list of packages that deploy together, in order. For example, a <em>New starter PC</em> group might install the browser, Office add-ins, the VPN client and the printer drivers.</p>
+        <h2>Folders</h2>
+        <p>The <span class="ui">Packages</span> screen is a tree, like PDQ Deploy's. Folders hold packages, and other folders, and each package lives in one place. Folders come first, by name, then the packages that aren't in a folder.</p>
+
+        <h3>Opening and closing folders</h3>
+        <p>Click a folder's arrow, or double-click the folder, to open or close it. With the keyboard, <kbd>Right</kbd> opens the selected folder and <kbd>Left</kbd> closes it, or goes up to the folder you're in. Typing in the filter box opens every folder with a match, and closes them again when you clear it.</p>
+
+        <h3>Making a folder</h3>
+        <p>Choose <span class="ui">New folder...</span> above the list, or right-click. The new folder goes inside the folder you've selected (or beside the package you've selected), and any packages you've selected go into it. Give it a name, and optionally a description.</p>
+
+        <h3>Moving packages and folders</h3>
         <ul>
-          <li><strong>To make a group,</strong> select the packages (with <kbd>Ctrl</kbd> or <kbd>Shift</kbd>) and choose <span class="ui">New group...</span>. Give it a name, and put the packages in the order they should run.</li>
-          <li><strong>To change one,</strong> double-click it or choose <span class="ui">Edit group...</span>. Deleting a group keeps its packages.</li>
-          <li><strong>Each package keeps its own conditions,</strong> so a package that doesn't apply to a computer is skipped there and the rest carry on.</li>
+          <li><strong>Drag</strong> packages or folders onto a folder to put them in it, at the end. A line shows where they'll go.</li>
+          <li><strong>Drag onto a package</strong> in a folder to put them just above it: this is how you change the order.</li>
+          <li><strong>Drag onto empty space</strong> below the list to take them out of their folder, to the top level.</li>
+          <li>Or use <span class="ui">Move to folder...</span> and choose from a list. To nudge a package up or down within its folder, right-click and choose <span class="ui">Move up</span> or <span class="ui">Move down</span>, or press <kbd>Ctrl</kbd>+<kbd>Up</kbd> or <kbd>Ctrl</kbd>+<kbd>Down</kbd>.</li>
         </ul>
-        <p>You don't need a group to deploy several packages once. Select them on the Packages screen and choose <span class="ui">Deploy</span>, or add them in the Deploy window.</p>
+        <p>Select several with <kbd>Ctrl</kbd> or <kbd>Shift</kbd> to move them together. A folder can't go inside itself.</p>
+
+        <h3>Deploying a folder</h3>
+        <p>Select a folder and choose <span class="ui">Deploy</span> to deploy everything in it, top to bottom: the folders inside it first, then its own packages, in the order they're listed. A <em>New starter PC</em> folder might hold the browser, Office add-ins, the VPN client and the printer drivers, in the order they should go on.</p>
+        <ul>
+          <li><strong>Each package keeps its own conditions,</strong> so one that doesn't apply to a computer is skipped there and the rest carry on.</li>
+          <li><strong>If a package fails on a computer,</strong> the rest still run, unless you change that in the folder's settings.</li>
+          <li><strong>To deploy packages from different folders</strong> together, select them all and choose <span class="ui">Deploy</span>, or add them in the Deploy window.</li>
+        </ul>
+
+        <h3>Renaming and deleting folders</h3>
+        <p>Select a folder and choose <span class="ui">Edit</span>, or right-click and choose <span class="ui">Folder settings...</span>, to rename it, describe it, put its packages in order, and choose what happens when one fails. Adding a package there takes it out of the folder it was in.</p>
+        <p>Deleting a folder doesn't delete anything in it: its packages and folders move up into the folder it was in, or to the top level.</p>
+
+        <div class="note">
+          <p><strong>Upgrading from an older version?</strong> Package groups became folders. If a package was in more than one group, it's kept in the first (by name) and taken out of the others, and the console tells you which, once.</p>
+        </div>
       </section>
 
       <!-- 7 -->
@@ -381,8 +408,8 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
 
         <h3>Starting a deployment</h3>
         <ol class="procedure">
-          <li>Select one or more packages or a group on the Packages screen, and choose <span class="ui">Deploy</span> (or press <kbd>Ctrl</kbd>+<kbd>D</kbd>).</li>
-          <li>Under <span class="ui">What to deploy</span>, check the packages and their order. You can add more, or <span class="ui">Start from a group</span>. With several packages, choose what happens if one fails on a computer: <span class="ui">carry on with the next one</span>, or <span class="ui">stop there</span>.</li>
+          <li>Select one or more packages, or a folder, on the Packages screen, and choose <span class="ui">Deploy</span> (or press <kbd>Ctrl</kbd>+<kbd>D</kbd>).</li>
+          <li>Under <span class="ui">What to deploy</span>, check the packages and their order. You can add more, or <span class="ui">Start from a folder</span>. With several packages, choose what happens if one fails on a computer: <span class="ui">carry on with the next one</span>, or <span class="ui">stop there</span>.</li>
           <li>Add the <span class="ui">Computers</span>: type their names (one per line; commas, spaces and semicolons work too), <span class="ui">Add from file...</span>, or <span class="ui">Add from Active Directory...</span>.</li>
           <li>Check the options, then choose <span class="ui">Deploy now</span>.</li>
         </ol>
@@ -408,7 +435,7 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
             <tr><td class="wrap">Leave the job folder</td><td>Keeps the runner's files and logs on each computer afterwards, for troubleshooting.</td></tr>
           </tbody>
         </table>
-        <p>To use these packages, in this order, again, choose <span class="ui">Save as group...</span>.</p>
+        <p>To use the same packages, in the same order, again, put them in a folder.</p>
       </section>
 
       <!-- 9 -->
@@ -451,7 +478,7 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
       <!-- 10 -->
       <section class="chapter" id="pdq">
         <h2>Moving from PDQ Deploy</h2>
-        <p>OpenDeploy can bring your PDQ Deploy packages across, from the free edition or Enterprise. Folders become package groups. Nothing in PDQ Deploy is changed.</p>
+        <p>OpenDeploy can bring your PDQ Deploy packages across, from the free edition or Enterprise. Its folders come across too, including folders inside folders. Nothing in PDQ Deploy is changed.</p>
 
         <h3>Reading packages from PDQ Deploy</h3>
         <ol class="procedure">
@@ -484,7 +511,7 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
             <tr><td class="wrap">Success codes, error mode, enabled</td><td>The same, on the step.</td></tr>
             <tr><td class="wrap">OS, logged-on user, file and registry conditions</td><td>The matching conditions.</td></tr>
             <tr><td>Custom timeout</td><td>The package's timeout.</td></tr>
-            <tr><td>Folders</td><td>Package groups.</td></tr>
+            <tr><td>Folders</td><td>The same folders, nested as they were. Two folders with the same name in different places become, for example, Drivers and Drivers (2).</td></tr>
           </tbody>
         </table>
 
@@ -499,9 +526,9 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
       <!-- 11 -->
       <section class="chapter" id="export">
         <h2>Exporting and importing</h2>
-        <p>Export packages and groups to one <code>.odpack</code> file, to move them to another OpenDeploy Server or keep as a backup.</p>
+        <p>Export packages and folders to one <code>.odpack</code> file, to move them to another OpenDeploy Server or keep as a backup.</p>
         <ul>
-          <li><strong>Export:</strong> select packages or groups, choose <span class="ui">Export</span>, tick what to include, then <span class="ui">Export...</span>. Groups bring their packages, and packages bring any packages they run. With <span class="ui">Include installers and files</span> ticked, the file holds everything, including installers from shares, so it works on any server.</li>
+          <li><strong>Export:</strong> select packages or folders, choose <span class="ui">Export</span>, tick what to include, then <span class="ui">Export...</span>. Folders bring their packages and the folders inside them, and packages bring any packages they run. With <span class="ui">Include installers and files</span> ticked, the file holds everything, including installers from shares, so it works on any server.</li>
           <li><strong>Import:</strong> choose <span class="ui">Import</span> and pick an <code>.odpack</code> (or a PDQ Deploy <code>.xml</code> export). You see what's in it first, choose which packages to bring in, and what to do with names that are already taken.</li>
         </ul>
       </section>
@@ -515,7 +542,8 @@ opendeploy library search adobe reader
 opendeploy library import 7zip.7zip Google.Chrome
 opendeploy deploy "7-Zip" PC01 PC02 --server
 opendeploy deploy "Google Chrome" --ad-ou "OU=Workstations,DC=contoso,DC=com" --server
-opendeploy deploy --group "New starter PC" PC01 --server
+opendeploy deploy --folder "New starter PC" PC01 --server
+opendeploy folder list
 opendeploy history</code></pre>
         <h3>Choosing computers</h3>
         <p>Give computer names after the package, and add any of these:</p>
@@ -565,7 +593,7 @@ Restart-Service OpenDeploy</code></pre>
           <thead><tr><th scope="col">In C:\ProgramData\OpenDeploy</th><th scope="col">What's there</th></tr></thead>
           <tbody>
             <tr><td><code>Packages</code></td><td>One folder per package.</td></tr>
-            <tr><td><code>Groups</code></td><td>One file per package group.</td></tr>
+            <tr><td><code>Groups</code></td><td>One file per package folder.</td></tr>
             <tr><td><code>History</code></td><td>One file per deployment.</td></tr>
             <tr><td><code>Logs</code></td><td>The server's log, one file a day, kept for 30 days.</td></tr>
           </tbody>

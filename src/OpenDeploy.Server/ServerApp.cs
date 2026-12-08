@@ -130,7 +130,8 @@ public static partial class ServerApp
         var repository = new PackageRepository(settings.Paths);
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton(repository);
-        builder.Services.AddSingleton(new GroupRepository(settings.Paths.Groups));
+        var groups = new GroupRepository(settings.Paths.Groups);
+        builder.Services.AddSingleton(groups);
         builder.Services.AddSingleton(new HistoryStore(settings.Paths));
         builder.Services.AddSingleton(new DeploymentEngine(hostFactory, runners ?? new RunnerFiles(string.Empty, string.Empty), services.Timings));
         builder.Services.AddSingleton<DeploymentManager>();
@@ -143,6 +144,17 @@ public static partial class ServerApp
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("OpenDeploy.Server");
         var endpoints = settings.NetworkPort is { } listening ? $"{settings.Endpoint} and port {listening} (HTTPS)" : settings.Endpoint;
         app.Lifetime.ApplicationStarted.Register(() => LogStarted(log, Version, endpoints, Environment.UserDomainName + "\\" + Environment.UserName));
+
+        // Groups from older versions could share a package; folders keep each package in one place.
+        var moved = groups.MakeFoldersExclusive();
+        if (moved.Count > 0)
+        {
+            FolderNotes.Add(settings.Paths, moved);
+            foreach (var note in moved)
+            {
+                LogFolderChange(log, note);
+            }
+        }
         app.Lifetime.ApplicationStopped.Register(() => LogStopped(log));
         app.Use(HandleErrors);
         if (settings.NetworkPort is { } networkPort)
@@ -197,6 +209,9 @@ public static partial class ServerApp
 
     [LoggerMessage(Level = LogLevel.Information, Message = "OpenDeploy Server {Version} started on {Endpoint} as {Account}")]
     private static partial void LogStarted(ILogger logger, string version, string endpoint, string account);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Package folders: {Change}")]
+    private static partial void LogFolderChange(ILogger logger, string change);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "OpenDeploy Server stopped")]
     private static partial void LogStopped(ILogger logger);

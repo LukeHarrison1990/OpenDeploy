@@ -34,6 +34,17 @@ public interface IOpenDeployServer
 
     Task DeleteGroupAsync(string name, CancellationToken ct = default);
 
+    /// <summary>Moves packages and folders into a folder, or to the top level.</summary>
+    Task MoveToFolderAsync(FolderMove move, CancellationToken ct = default);
+
+    /// <summary>
+    /// Changes made when folders replaced groups: packages that were in more than one group, and
+    /// which folder each was kept in. Empty once acknowledged.
+    /// </summary>
+    Task<List<string>> GetFolderNotesAsync(CancellationToken ct = default);
+
+    Task ClearFolderNotesAsync(CancellationToken ct = default);
+
     Task<List<string>> ResolveTargetsAsync(TargetQuery query, CancellationToken ct = default);
 
     /// <summary>What's inside a domain, OU or container; with no parent, the domain.</summary>

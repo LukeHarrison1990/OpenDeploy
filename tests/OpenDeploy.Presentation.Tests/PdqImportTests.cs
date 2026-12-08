@@ -107,7 +107,7 @@ public sealed class PdqImportTests
         var request = Assert.Single(_server.PdqImports);
         Assert.Equal(new[] { "7Zip", "Notepad++" }, request.Only);
         Assert.Equal((true, "KeepBoth", true, @"\\pdq\Repo"), (request.CopyFiles, request.IfExists, request.MakeGroups, request.Repository));
-        Assert.Contains("Imported 2 packages and 1 group (Lab)", _ui.Messages[^1].Text, StringComparison.Ordinal);
+        Assert.Contains("Imported 2 packages and 1 folder (Lab)", _ui.Messages[^1].Text, StringComparison.Ordinal);
         Assert.Equal("7Zip", _main.Packages.Selected?.Name);
     }
 

@@ -22,15 +22,13 @@
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="What to deploy" Style="{StaticResource H2}" Margin="0,0,0,6"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasGroups, Converter={StaticResource Visible}}">
-                        <TextBlock DockPanel.Dock="Left" Text="Start from a group" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,8,0"/>
+                        <TextBlock DockPanel.Dock="Left" Text="Start from a folder" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,8,0"/>
                         <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding Group}" DisplayMemberPath="Name"/>
                     </DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding GroupNote}" Style="{StaticResource MutedText}" Margin="0,0,0,6"
                                Visibility="{Binding IsGroup, Converter={StaticResource Visible}}"/>
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="Save as group..." Command="{Binding SaveAsGroupCommand}" Margin="8,0,0,0"
-                                    ToolTip="Save these packages, in this order, as a group to use again"/>
                             <TextBlock Text="{Binding PackageInfo}" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
                         </DockPanel>
                         <TextBlock Text="{Binding ProblemsText}" Style="{StaticResource ProblemText}" Margin="0,6,0,0"

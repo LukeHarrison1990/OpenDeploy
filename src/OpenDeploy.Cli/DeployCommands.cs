@@ -12,9 +12,14 @@ internal static class DeployCommands
     public static async Task<int> Deploy(OpenDeployPaths paths, CommandLine cl, CancellationToken ct)
     {
         var repo = new PackageRepository(paths);
-        var groupName = cl.Option("group");
-        var group = groupName is null ? null : new GroupRepository(paths.Groups).Get(groupName);
-        var packages = group is null ? [repo.Get(cl.Required(1, "package name"))] : group.Packages.Select(repo.Get).ToList();
+        var groupName = cl.Option("folder") ?? cl.Option("group");
+        var folders = new GroupRepository(paths.Groups);
+        var group = groupName is null ? null : folders.Get(groupName);
+        var packages = group is null ? [repo.Get(cl.Required(1, "package name"))] : folders.PackagesIn(group.Name).Select(repo.Get).ToList();
+        if (packages.Count == 0)
+        {
+            throw new UsageException($"The folder '{group!.Name}' has no packages in it.");
+        }
         var targets = ResolveTargets(cl, group is null ? 2 : 1);
         if (targets.Count == 0)
         {
@@ -53,7 +58,7 @@ internal static class DeployCommands
         var preview = string.Join(", ", targets.Take(8)) + (targets.Count > 8 ? $" and {targets.Count - 8} more" : string.Empty);
         var what = group is null
             ? $"'{packages[0].Name}' {packages[0].Definition.Version}"
-            : $"the group '{group.Name}' ({string.Join(", ", group.Packages)})";
+            : $"the folder '{group.Name}' ({string.Join(", ", packages.Select(p => p.Name))})";
         Console.WriteLine($"Deploy {what} to {targets.Count} computer(s): {preview}");
         Console.WriteLine($"Running as {Environment.UserDomainName}\\{Environment.UserName}, {options.ThrottleLimit} at a time.");
         if (!cl.Flag("yes"))
