@@ -99,6 +99,7 @@ A program is out of date when one of your packages installs a newer version of i
 - The computer list's **Updates** column says how many of each computer's programs are out of date.
 - A computer's details show which ones, with **Update this computer...**, which opens the Deploy window with the packages that update them. The **Programs** tab marks each one with the version it would go to.
 - The **Updates** tab lists every package that would update computers, and which computers. **Update these...** opens the Deploy window for one package. **Update everything...** asks first, then starts one deployment per package, each to the computers it would update.
+- Above the computer list, **Update N computers...** updates every out-of-date program on the computers listed (as the collection and filter show them), or on the selected computers if several are selected. It asks first, then starts one deployment per package. Right-click for the same.
 - On the **Software** tab, the **Package** and **Out of date** columns show the same for each program, and **Update N computers with ...** deploys it.
 - `opendeploy inventory updates` lists them from the command line.
 

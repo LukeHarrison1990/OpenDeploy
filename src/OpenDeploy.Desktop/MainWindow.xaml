@@ -653,6 +653,8 @@
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                         <Button Content="{Binding DeployCollectionText}" Command="{Binding DeployToCollectionCommand}"
                                                 ToolTip="Open the Deploy dialog with every computer in this collection (and, for outdated software, its package)"/>
+                                        <Button Content="{Binding UpdateListedText}" Command="{Binding UpdateListedCommand}"
+                                                ToolTip="Update every out-of-date program on the computers listed (or the selected ones), in one go: one deployment per package"/>
                                         <Button Content="Scan all" Command="{Binding ScanAllCommand}" ToolTip="Scan every computer in this collection now"/>
                                         <Button Content="Export..." Command="{Binding ExportCommand}" Margin="0" ToolTip="Save this list as a CSV file (opens in Excel)"/>
                                     </StackPanel>
@@ -706,6 +708,8 @@
                                                       Command="{Binding PlacementTarget.DataContext.ScanCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                             <MenuItem Header="Deploy..."
                                                       Command="{Binding PlacementTarget.DataContext.DeployCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            <MenuItem Header="Update out-of-date software..."
+                                                      Command="{Binding PlacementTarget.DataContext.UpdateListedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                             <MenuItem Header="Wake (Wake-on-LAN)"
                                                       Command="{Binding PlacementTarget.DataContext.WakeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                             <Separator/>

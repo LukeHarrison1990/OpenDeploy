@@ -478,4 +478,34 @@ public sealed class InventoryScreenTests
         Assert.Contains("Chrome 131.0 to 1 computer", _ui.Questions[^1], StringComparison.Ordinal);
         Assert.Equal(Screen.Deployments, _main.Screen);
     }
+
+    [Fact]
+    public async Task Updates_all_out_of_date_software_on_the_listed_computers_in_one_go()
+    {
+        _server.Packages.Add(new PackageSummary("Chrome", "131.0", 1, "winget", "Google.Chrome", "Web browser", @"C:\p\Chrome"));
+        _server.AddComputer("LAB-03", software: [new SoftwareItem { Name = "Google Chrome", Version = "129.0" }]);
+        _server.AddComputer("OFFICE-2", software: [new SoftwareItem { Name = "Google Chrome", Version = "100.0" }]);
+        await OpenAsync();
+        Assert.Equal("Update 3 computers...", Inventory.UpdateListedText);
+
+        // Only what's listed: the filter narrows it.
+        Inventory.Filter = "LAB";
+        Assert.Equal("Update 2 computers...", Inventory.UpdateListedText);
+        await Inventory.UpdateListedCommand.ExecuteAsync();
+
+        var started = Assert.Single(_server.Started);
+        Assert.Equal("Chrome", started.Package);
+        Assert.Equal(["LAB-02", "LAB-03"], started.Targets.Computers!.Order());
+        Assert.Contains("Chrome 131.0 to 2 computers", _ui.Questions[^1], StringComparison.Ordinal);
+        Assert.Equal(Screen.Deployments, _main.Screen);
+    }
+
+    [Fact]
+    public async Task Update_all_says_so_when_nothing_listed_is_out_of_date()
+    {
+        await OpenAsync();
+        Inventory.Filter = "LAB-01";
+        Assert.False(Inventory.UpdateListedCommand.CanExecute(null));
+        Assert.Equal("Update all...", Inventory.UpdateListedText);
+    }
 }

@@ -86,6 +86,7 @@ public sealed class InventoryViewModel : ObservableObject
         UpdateComputerCommand = new AsyncCommand(UpdateComputerAsync, () => Connected() && _detail is { Outdated.Count: > 0 });
         UpdatePackageCommand = new AsyncCommand(() => DeployUpdateAsync(_selectedUpdate!), () => Connected() && _selectedUpdate is not null);
         UpdateEverythingCommand = new AsyncCommand(UpdateEverythingAsync, () => Connected() && UpdatesNeeded.Count > 0);
+        UpdateListedCommand = new AsyncCommand(UpdateListedAsync, () => Connected() && OutdatedListed > 0);
         UpdateSoftwareCommand = new AsyncCommand(UpdateSoftwareAsync, () => Connected() && _selectedSoftware is { Package: not null, Outdated: > 0 });
         RefreshUpdatesCommand = new AsyncCommand(LoadUpdatesAsync, Connected);
 
@@ -137,6 +138,9 @@ public sealed class InventoryViewModel : ObservableObject
 
     /// <summary>Starts a deployment of each package to the computers it would update.</summary>
     public AsyncCommand UpdateEverythingCommand { get; }
+
+    /// <summary>Updates all out-of-date software on the computers listed (or the selected ones), in one go.</summary>
+    public AsyncCommand UpdateListedCommand { get; }
 
     /// <summary>Deploys the selected program's package (Software tab) to the computers with an older version.</summary>
     public AsyncCommand UpdateSoftwareCommand { get; }
@@ -783,6 +787,8 @@ public sealed class InventoryViewModel : ObservableObject
             Selected = null;
         }
         OnPropertyChanged(nameof(CountText));
+        OnPropertyChanged(nameof(OutdatedListed));
+        OnPropertyChanged(nameof(UpdateListedText));
     }
 
     private async Task LoadDetailAsync()
@@ -871,15 +877,49 @@ public sealed class InventoryViewModel : ObservableObject
     }
 
     /// <summary>One deployment per package, each to the computers it would update. Asks first.</summary>
-    private async Task UpdateEverythingAsync()
+    private Task UpdateEverythingAsync() => StartUpdatesAsync([.. UpdatesNeeded], "Update everything");
+
+    /// <summary>
+    /// Updates every out-of-date program on some computers: the selected ones, or (with none or one
+    /// selected) every computer in the list as it's filtered now.
+    /// </summary>
+    private async Task UpdateListedAsync()
     {
-        var updates = UpdatesNeeded.ToList();
+        var selected = Computers.Where(c => c.IsSelected).Select(c => c.Name).ToList();
+        var names = (selected.Count > 1 ? selected : Computers.Select(c => c.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        List<UpdateNeededView>? all = null;
+        if (!await _session.RunAsync("Finding out-of-date software", async () => all = await _session.Server.GetUpdatesNeededAsync().ConfigureAwait(true)).ConfigureAwait(true))
+        {
+            return;
+        }
+        var updates = all!
+            .Select(u => u with { Computers = [.. u.Computers.Where(c => names.Contains(c.Computer))] })
+            .Where(u => u.Computers.Count > 0)
+            .ToList();
+        if (updates.Count == 0)
+        {
+            _session.Ui.ShowMessage("Everything your packages cover is up to date on these computers.", "Update");
+            return;
+        }
+        await StartUpdatesAsync(updates, selected.Count > 1 ? "Update the selected computers" : $"Update {CollectionTitle}").ConfigureAwait(true);
+    }
+
+    /// <summary>How many of the listed computers have out-of-date software (for the button).</summary>
+    public int OutdatedListed => Computers.Count(c => c.View.Outdated > 0);
+
+    public string UpdateListedText => OutdatedListed == 0
+        ? "Update all..."
+        : $"Update {Format.Count(OutdatedListed, "computer")}...";
+
+    /// <summary>One deployment per package, each to the computers it would update. Asks first.</summary>
+    private async Task StartUpdatesAsync(List<UpdateNeededView> updates, string title)
+    {
         var computers = updates.SelectMany(u => u.Computers).Select(c => c.Computer).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         if (!_session.Ui.Confirm(
                 $"Deploy {Format.Count(updates.Count, "package")} to the {Format.Count(computers, "computer")} with older versions?\n\n" +
                 string.Join("\n", updates.Select(u => $"• {u.Package} {u.PackageVersion} to {Format.Count(u.Computers.Count, "computer")}")) +
                 "\n\nEach package is a deployment of its own, with the usual settings. Computers that are off show as Offline.",
-                "Update everything"))
+                title))
         {
             return;
         }
