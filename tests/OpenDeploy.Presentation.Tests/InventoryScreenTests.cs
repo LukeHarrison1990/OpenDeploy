@@ -508,4 +508,25 @@ public sealed class InventoryScreenTests
         Assert.False(Inventory.UpdateListedCommand.CanExecute(null));
         Assert.Equal("Update all...", Inventory.UpdateListedText);
     }
+
+    [Fact]
+    public async Task Check_again_rescans_the_listed_computers_and_the_list_catches_up_when_they_finish()
+    {
+        _server.AddComputer("LAB-03", software: [new SoftwareItem { Name = "Google Chrome", Version = "129.0" }]);
+        _server.AddComputer("OFFICE-2", software: [new SoftwareItem { Name = "Google Chrome", Version = "100.0" }], online: false);
+        await OpenAsync();
+        Inventory.TabIndex = (int)InventoryTab.Updates;
+        Assert.Equal(3, Inventory.UpdateComputers.Count);
+
+        await Inventory.RefreshUpdatesCommand.ExecuteAsync();
+        // The online ones are rescanned; an offline one can't be.
+        Assert.Equal(["LAB-02", "LAB-03"], _server.ScanRequests.Single().Order());
+        Assert.Contains("Checking 2 computers again", _main.Session.StatusText, StringComparison.Ordinal);
+
+        // Meanwhile Chrome was updated on LAB-02: when the scans finish, the tab shows it without another click.
+        _server.Reports["LAB-02"].Software[0] = new SoftwareItem { Name = "Google Chrome", Version = "131.0" };
+        _server.FinishScans();
+        await _main.TickAsync();
+        Assert.Equal(["LAB-03", "OFFICE-2"], Inventory.UpdateComputers.Select(c => c.Computer).Order());
+    }
 }

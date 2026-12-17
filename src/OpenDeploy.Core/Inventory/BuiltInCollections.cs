@@ -75,17 +75,10 @@ public static class BuiltInCollections
 
         foreach (var p in packages.OrderBy(p => p.Package, StringComparer.OrdinalIgnoreCase))
         {
-            var rules = p.Patterns.Select(pattern => new CollectionRule
-            {
-                Field = InventoryFields.Application,
-                Operator = Operators.Installed,
-                Value = pattern,
-                VersionOperator = Operators.LessThan,
-                Version = p.Version,
-            }).ToList();
+            // The same test the package makes before it installs, so these are exactly the computers it would update.
             var c = Dynamic("outdated-" + p.Package.ToLowerInvariant(), p.Package, "outdated",
                 $"Have {string.Join(" or ", p.Patterns.Select(Wildcard.Unescape))} older than {p.Version}, the version in the package.",
-                RuleMatch.Any, [.. rules]);
+                RuleMatch.All, Rule(InventoryFields.OutdatedPackage, Operators.Is, p.Package));
             c.Package = p.Package;
             list.Add(c);
         }

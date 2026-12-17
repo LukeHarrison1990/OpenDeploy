@@ -104,6 +104,9 @@ public sealed class RuleSubject
     public IReadOnlyList<InstalledProgram> Software { get; init; } = [];
     public IReadOnlySet<string> Hotfixes { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public ComputerFacts? Facts => Computer.Facts;
+
+    /// <summary>The packages that would update programs on it (see <see cref="OutdatedSoftware"/>). Set by the evaluator.</summary>
+    public IReadOnlyList<string> OutdatedPackages { get; internal set; } = [];
 }
 
 /// <summary>A program on a computer, as rules and searches see it.</summary>
@@ -120,6 +123,7 @@ public static class InventoryFields
     public const string Application = "Application";
     public const string Hotfix = "Hotfix";
     public const string Collection = "Collection";
+    public const string OutdatedPackage = "OutdatedPackage";
 
     private const double Gb = 1024.0 * 1024 * 1024;
 
@@ -177,6 +181,7 @@ public static class InventoryFields
 
         new(Application, "Program", "Software and updates", FieldTypes.Application, s => null),
         new(Hotfix, "Windows update (KB)", "Software and updates", FieldTypes.Hotfix, s => null),
+        new(OutdatedPackage, "Out of date (package that updates it)", "Software and updates", FieldTypes.List, s => s.OutdatedPackages),
         new("SoftwareCount", "Number of programs", "Software and updates", FieldTypes.Number, s => s.Facts?.SoftwareCount),
         new("LastHotfix", "Last Windows update installed", "Software and updates", FieldTypes.Date, s => s.Facts?.LastHotfix),
 

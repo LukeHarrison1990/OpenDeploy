@@ -991,7 +991,8 @@
                             </Grid.ColumnDefinitions>
                             <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,8">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                    <Button Content="Refresh" Command="{Binding RefreshUpdatesCommand}"/>
+                                    <Button Content="Check again" Command="{Binding RefreshUpdatesCommand}"
+                                            ToolTip="Rescan the computers listed here, so the list shows what's on them now"/>
                                     <Button Style="{StaticResource Primary}" Content="Update everything..." Command="{Binding UpdateEverythingCommand}" Margin="0"
                                             ToolTip="Deploy each package to the computers it would update (one deployment per package)"/>
                                 </StackPanel>

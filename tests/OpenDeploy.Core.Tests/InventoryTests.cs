@@ -213,8 +213,10 @@ public sealed class CollectionTests : IDisposable
         _dir.Dispose();
     }
 
+    private static readonly VersionCheckedPackage[] Packages = [new("Chrome", ["Google Chrome*"], "131.0.6778.86")];
+
     private CollectionEvaluator Evaluator(params CollectionDefinition[] extra) =>
-        new(_db.Subjects(), [.. BuiltInCollections.Create([new VersionCheckedPackage("Chrome", ["Google Chrome*"], "131.0.6778.86")]), .. extra], _now);
+        new(_db.Subjects(), [.. BuiltInCollections.Create(Packages), .. extra], _now, Packages);
 
     private static CollectionDefinition Rules(string match, params CollectionRule[] rules) =>
         new() { Id = "t", Name = "Test", Match = match, Rules = [.. rules] };
@@ -341,6 +343,16 @@ public sealed class CollectionTests : IDisposable
 
         var only = Assert.Single(found);
         Assert.Equal(new OutdatedProgram("7-Zip 23.01 (x64)", "23.01", null, "7-Zip", "24.09"), only);
+
+        // As the package itself decides: the newest copy for the whole computer counts. An old
+        // 32-bit entry left behind, or one user's own copy, doesn't make it out of date.
+        Assert.Empty(OutdatedSoftware.Find(
+        [
+            new InstalledProgram("Google Chrome", "131.0.6778.86", null, null),
+            new InstalledProgram("Google Chrome", "109.0.5414.120", null, null),
+            new InstalledProgram("Google Chrome", "120.0", null, @"SCHOOL\jsmith"),
+        ], packages));
+        Assert.Empty(OutdatedSoftware.Find([new InstalledProgram("Google Chrome", "100.0", null, @"SCHOOL\jsmith")], packages));
         Assert.Equal("Chrome", OutdatedSoftware.PackageFor("google chrome", packages)?.Package);
         Assert.Null(OutdatedSoftware.PackageFor("Firefox", packages));
     }

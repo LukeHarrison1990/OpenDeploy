@@ -226,13 +226,13 @@ public sealed class InventoryServerTests : IAsyncLifetime, IDisposable
         Assert.Equal((1, 0), (computers.Single(c => c.Name == "OLDER").Outdated, computers.Single(c => c.Name == "NEWER").Outdated));
 
         var detail = await Client.GetComputerAsync("OLDER");
-        Assert.Equal(2, detail.Outdated!.Count);   // for the computer, and for one user
-        Assert.All(detail.Outdated, o => Assert.Equal(("Chrome", "132.0"), (o.Package, o.PackageVersion)));
+        var outdated = Assert.Single(detail.Outdated!);   // the user's own copy doesn't count: the package can't update it
+        Assert.Equal(("Chrome", "132.0", "131.0.6778.86"), (outdated.Package, outdated.PackageVersion, outdated.Installed));
 
         var update = Assert.Single(await Client.GetUpdatesNeededAsync());
         Assert.Equal(("Chrome", "132.0"), (update.Package, update.PackageVersion));
         var older = Assert.Single(update.Computers);
-        Assert.Equal(("OLDER", "120.0"), (older.Computer, older.Installed));   // counted once, at its oldest
+        Assert.Equal(("OLDER", "131.0.6778.86"), (older.Computer, older.Installed));
 
         var software = Assert.Single(await Client.GetSoftwareAsync("chrome"));
         Assert.Equal(("Chrome", "132.0", 1), (software.Package, software.PackageVersion, software.Outdated));
@@ -253,6 +253,28 @@ public sealed class InventoryServerTests : IAsyncLifetime, IDisposable
         await Inventory.WaitForScansAsync(TimeSpan.FromSeconds(10));
         Assert.Empty(await Client.GetUpdatesNeededAsync());
         Assert.Equal(0, (await Client.GetComputersAsync()).Single(c => c.Name == "OLDER").Outdated);
+    }
+
+    [Fact]
+    public async Task A_deployment_skipped_as_already_up_to_date_also_rescans()
+    {
+        await Client.AddComputersAsync(new AddComputersRequest(["PC1", "PC2"]));
+        await WaitForScan("PC1");
+        await WaitForScan("PC2");
+        var before = (Host("PC1").Scans, Host("PC2").Scans);
+
+        // Updated some other way since the last scan, so the package skipped it; PC2 was offline.
+        Inventory.AfterDeployment(new DeploymentRecord
+        {
+            Package = "Chrome",
+            Results = [new TargetResult { Computer = "PC1", Status = RunStatus.Skipped }, new TargetResult { Computer = "PC2", Status = RunStatus.Offline }],
+        });
+        for (var i = 0; i < 500 && Host("PC1").Scans == before.Item1; i++)
+        {
+            await Task.Delay(20);
+        }
+        await Inventory.WaitForScansAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal((before.Item1 + 1, before.Item2), (Host("PC1").Scans, Host("PC2").Scans));
     }
 
     [Fact]

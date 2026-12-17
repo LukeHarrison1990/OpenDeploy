@@ -170,7 +170,7 @@ public sealed partial class InventoryService : BackgroundService
                     byPackage[o.Package] = list;
                     programs[o.Package] = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
                 }
-                // A computer with the program for the machine and for a user counts once, at its oldest.
+                // Find gives one entry per package, but keep a computer once if two packages' names overlap.
                 var existing = list.FindIndex(x => x.Computer.Equals(subject.Computer.Name, StringComparison.OrdinalIgnoreCase));
                 if (existing < 0)
                 {
@@ -200,8 +200,9 @@ public sealed partial class InventoryService : BackgroundService
             return;
         }
         var known = _db.Computers().Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Every computer it reached: installed, skipped as already up to date, or failed part-way.
         var done = record.Results
-            .Where(r => r.Status is RunStatus.Success or RunStatus.Warning && known.Contains(r.Computer))
+            .Where(r => r.Status is RunStatus.Success or RunStatus.Warning or RunStatus.Skipped or RunStatus.Failed && known.Contains(r.Computer))
             .Select(r => r.Computer)
             .ToList();
         if (done.Count > 0)
@@ -258,7 +259,8 @@ public sealed partial class InventoryService : BackgroundService
     /// <summary>Works out collections from the inventory as it is now: OpenDeploy's own, and the ones people made.</summary>
     public CollectionEvaluator Evaluator(IEnumerable<CollectionDefinition>? extra = null)
     {
-        var builtIn = BuiltInCollections.Create(VersionCheckedPackages());
+        var packages = VersionCheckedPackages();
+        var builtIn = BuiltInCollections.Create(packages);
         var saved = _db.Collections();
         var all = builtIn.Concat(saved);
         if (extra is not null)
@@ -266,7 +268,7 @@ public sealed partial class InventoryService : BackgroundService
             var replace = extra.ToList();
             all = all.Where(c => !replace.Any(r => r.Id.Equals(c.Id, StringComparison.OrdinalIgnoreCase))).Concat(replace);
         }
-        return new CollectionEvaluator(_db.Subjects(), all.ToList(), _time.GetUtcNow());
+        return new CollectionEvaluator(_db.Subjects(), all.ToList(), _time.GetUtcNow(), packages);
     }
 
     /// <summary>The computers in collections (by ID or name).</summary>

@@ -94,7 +94,7 @@ Select one, choose **Deploy Chrome to these**, and the Deploy window opens with 
 
 ## Out-of-date software
 
-A program is out of date when one of your packages installs a newer version of it. Packages know which program and version they install from their **Installed application** condition, which library packages always have. Programs without such a package aren't counted.
+A program is out of date when one of your packages installs a newer version of it. Packages know which program and version they install from their **Installed application** condition, which library packages always have. Programs without such a package aren't counted. It's decided exactly as the package decides when it's deployed, so the list never names a computer the package would skip: only programs installed for the whole computer count (not one user's own copy, which the package can't update), and when several entries match, such as an old 32-bit one left behind next to the new one, the newest version is the one that counts.
 
 - The computer list's **Updates** column says how many of each computer's programs are out of date.
 - A computer's details show which ones, with **Update this computer...**, which opens the Deploy window with the packages that update them. The **Programs** tab marks each one with the version it would go to.
@@ -103,7 +103,7 @@ A program is out of date when one of your packages installs a newer version of i
 - On the **Software** tab, the **Package** and **Out of date** columns show the same for each program, and **Update N computers with ...** deploys it.
 - `opendeploy inventory updates` lists them from the command line.
 
-After a deployment, the server rescans the computers it worked on, so they drop off the list as they're updated. To get the newest version first, update the package from the library (**Package Library** > **Check for updates**); the out-of-date lists follow the package's new version straight away.
+After a deployment, the server rescans every computer it reached, including ones it skipped as already up to date, so they drop off the list as they're updated. **Check again** on the Updates tab rescans the computers listed there, and the list updates by itself when the scans finish. To get the newest version first, update the package from the library (**Package Library** > **Check for updates**); the out-of-date lists follow the package's new version straight away.
 
 ## Deploying to collections
 

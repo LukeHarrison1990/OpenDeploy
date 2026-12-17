@@ -71,7 +71,7 @@ internal sealed partial class FakeServer
         }).ToList();
         var all = BuiltInCollections.Create([Chrome])
             .Concat(SavedCollections.Where(s => !extra.Any(e => e.Id == s.Id))).Concat(extra).ToList();
-        return new CollectionEvaluator(subjects, all, DateTimeOffset.Now);
+        return new CollectionEvaluator(subjects, all, DateTimeOffset.Now, [Chrome]);
     }
 
     public Task<InventoryStatus> GetInventoryStatusAsync(CancellationToken ct = default) => Reply(new InventoryStatus(

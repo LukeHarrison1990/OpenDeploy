@@ -12,6 +12,11 @@ public sealed record OutdatedProgram(string Program, string? Installed, string? 
 /// Which programs on a computer are older than the packages that install them. A package knows
 /// what it installs from its Application condition (as library packages have), so only programs
 /// some package covers can be out of date.
+///
+/// It decides exactly as the package's own condition does when it's deployed, so the inventory
+/// never says "out of date" about a computer the package would skip: only programs installed for
+/// the whole computer count (a package can't update one user's copy), and if several entries
+/// match (an old 32-bit one left behind, say), the newest version is the one that counts.
 /// </summary>
 public static class OutdatedSoftware
 {
@@ -26,16 +31,19 @@ public static class OutdatedSoftware
         {
             return list;
         }
-        foreach (var program in software)
+        var machineWide = software.Where(p => p.User is null).ToList();
+        foreach (var package in packages)
         {
-            if (PackageFor(program.Name, packages) is not { } package)
+            var matching = machineWide.Where(p => package.Patterns.Any(pattern => Matches(pattern, p.Name))).ToList();
+            if (matching.Count == 0)
             {
                 continue;
             }
+            var newest = matching.OrderByDescending(p => p.Version, VersionComparer.Instance).First();
             // No version: it can't be compared, so it isn't called out of date.
-            if (!string.IsNullOrWhiteSpace(program.Version) && VersionComparer.Instance.Compare(program.Version, package.Version) < 0)
+            if (!string.IsNullOrWhiteSpace(newest.Version) && VersionComparer.Instance.Compare(newest.Version, package.Version) < 0)
             {
-                list.Add(new OutdatedProgram(program.Name, program.Version, program.User, package.Package, package.Version));
+                list.Add(new OutdatedProgram(newest.Name, newest.Version, null, package.Package, package.Version));
             }
         }
         return list;
@@ -47,14 +55,13 @@ public static class OutdatedSoftware
         ArgumentNullException.ThrowIfNull(packages);
         foreach (var p in packages)
         {
-            foreach (var pattern in p.Patterns)
+            if (p.Patterns.Any(pattern => Matches(pattern, program)))
             {
-                if (Patterns.GetOrAdd(pattern, Wildcard.ToRegex).IsMatch(program))
-                {
-                    return p;
-                }
+                return p;
             }
         }
         return null;
     }
+
+    private static bool Matches(string pattern, string program) => Patterns.GetOrAdd(pattern, Wildcard.ToRegex).IsMatch(program);
 }

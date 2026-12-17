@@ -88,7 +88,7 @@ public sealed class InventoryViewModel : ObservableObject
         UpdateEverythingCommand = new AsyncCommand(UpdateEverythingAsync, () => Connected() && UpdatesNeeded.Count > 0);
         UpdateListedCommand = new AsyncCommand(UpdateListedAsync, () => Connected() && OutdatedListed > 0);
         UpdateSoftwareCommand = new AsyncCommand(UpdateSoftwareAsync, () => Connected() && _selectedSoftware is { Package: not null, Outdated: > 0 });
-        RefreshUpdatesCommand = new AsyncCommand(LoadUpdatesAsync, Connected);
+        RefreshUpdatesCommand = new AsyncCommand(CheckUpdatesAgainAsync, Connected);
 
         SearchSoftwareCommand = new AsyncCommand(() => LoadSoftwareAsync(), Connected);
         CollectionFromSoftwareCommand = new AsyncCommand(() => EditCollectionAsync(new CollectionDefinition
@@ -640,7 +640,20 @@ public sealed class InventoryViewModel : ObservableObject
             }
             if (!IsScanning)
             {
-                await LoadCollectionsAsync().ConfigureAwait(true);   // counts change once scans finish
+                // Scans finished: what's out of date may have changed, so show it now rather than on the next Refresh.
+                await LoadCollectionsAsync().ConfigureAwait(true);
+                if (_selected is not null)
+                {
+                    await LoadDetailAsync().ConfigureAwait(true);
+                }
+                if (_tab == InventoryTab.Updates)
+                {
+                    await LoadUpdatesAsync().ConfigureAwait(true);
+                }
+                else if (_tab == InventoryTab.Software)
+                {
+                    await LoadSoftwareAsync().ConfigureAwait(true);
+                }
             }
         }
     }
@@ -846,6 +859,34 @@ public sealed class InventoryViewModel : ObservableObject
         OnPropertyChanged(nameof(UpdatesSummary));
         OnPropertyChanged(nameof(UpdateComputers));
         OnPropertyChanged(nameof(UpdateTitle));
+    }
+
+    /// <summary>
+    /// Rescans the computers the Updates tab lists, so it shows what's on them now, not at their last
+    /// scan. The list reloads by itself as the scans finish.
+    /// </summary>
+    private async Task CheckUpdatesAgainAsync()
+    {
+        await LoadUpdatesAsync().ConfigureAwait(true);
+        var names = UpdatesNeeded.SelectMany(u => u.Computers).Where(c => c.Online != false).Select(c => c.Computer)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (names.Count == 0)
+        {
+            _session.StatusText = UpdatesNeeded.Count == 0 ? "Everything is up to date." : "The computers listed are offline, so they can't be checked again yet.";
+            return;
+        }
+        ScanQueued? queued = null;
+        await _session.RunAsync("Starting scans", async () => queued = await _session.Server.ScanAsync(names).ConfigureAwait(true)).ConfigureAwait(true);
+        if (queued is null)
+        {
+            return;
+        }
+        _session.StatusText = $"Checking {Format.Count(names.Count, "computer")} again. The list updates when the scans finish.";
+        await _session.RunQuietlyAsync(async () =>
+        {
+            Status = await _session.Server.GetInventoryStatusAsync().ConfigureAwait(true);
+            await LoadComputersAsync().ConfigureAwait(true);
+        }).ConfigureAwait(true);
     }
 
     private Task DeployUpdateAsync(UpdateNeededView update) =>

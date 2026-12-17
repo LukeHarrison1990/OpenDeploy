@@ -18,11 +18,20 @@ public sealed class CollectionEvaluator
     private readonly Dictionary<string, Regex> _patterns = new(StringComparer.Ordinal);
     private readonly DateTimeOffset _now;
 
-    public CollectionEvaluator(IReadOnlyList<RuleSubject> subjects, IEnumerable<CollectionDefinition> collections, DateTimeOffset now)
+    /// <param name="packages">Packages that check versions, for the "out of date" field and collections.</param>
+    public CollectionEvaluator(IReadOnlyList<RuleSubject> subjects, IEnumerable<CollectionDefinition> collections, DateTimeOffset now,
+        IReadOnlyList<VersionCheckedPackage>? packages = null)
     {
         ArgumentNullException.ThrowIfNull(subjects);
         ArgumentNullException.ThrowIfNull(collections);
         _subjects = subjects;
+        if (packages is { Count: > 0 })
+        {
+            foreach (var s in subjects)
+            {
+                s.OutdatedPackages = [.. OutdatedSoftware.Find(s.Software, packages).Select(o => o.Package)];
+            }
+        }
         _collections = [];
         foreach (var c in collections)
         {
