@@ -294,6 +294,80 @@ public sealed class ServerClient : IOpenDeployServer, IDisposable
         return (await response.Content.ReadFromJsonAsync<ImportSummary>(Json, ct).ConfigureAwait(false))!;
     }
 
+    // ---- Inventory ----
+
+    private const string Inventory = "api/inventory/";
+
+    public Task<InventoryStatus> GetInventoryStatusAsync(CancellationToken ct = default) => Get<InventoryStatus>(Inventory + "status", ct);
+
+    public Task<List<ComputerView>> GetComputersAsync(string? collection = null, CancellationToken ct = default) =>
+        Get<List<ComputerView>>(Inventory + "computers" + (collection is null ? string.Empty : "?collection=" + Uri.EscapeDataString(collection)), ct);
+
+    public Task<ComputerDetailView> GetComputerAsync(string name, CancellationToken ct = default) =>
+        Get<ComputerDetailView>(Inventory + "computers/" + Uri.EscapeDataString(name), ct);
+
+    public Task<AddComputersResult> AddComputersAsync(AddComputersRequest request, CancellationToken ct = default) =>
+        Post<AddComputersResult>(Inventory + "computers", request, ct);
+
+    public async Task RemoveComputersAsync(IReadOnlyList<string> computers, CancellationToken ct = default) =>
+        await Post<JsonElement>(Inventory + "computers/remove", new ComputersRequest(computers), ct).ConfigureAwait(false);
+
+    public async Task SetComputerNotesAsync(string name, string? notes, CancellationToken ct = default)
+    {
+        using var response = await Send(() => _http.PutAsJsonAsync($"{Inventory}computers/{Uri.EscapeDataString(name)}/notes", new NotesRequest(notes), Json, ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+    }
+
+    public Task<ScanQueued> ScanAsync(IReadOnlyList<string> computers, CancellationToken ct = default) =>
+        Post<ScanQueued>(Inventory + "scan", new ComputersRequest(computers), ct);
+
+    public Task<WakeResult> WakeAsync(IReadOnlyList<string> computers, CancellationToken ct = default) =>
+        Post<WakeResult>(Inventory + "wake", new ComputersRequest(computers), ct);
+
+    public Task<List<CollectionView>> GetCollectionsAsync(CancellationToken ct = default) => Get<List<CollectionView>>(Inventory + "collections", ct);
+
+    public Task<List<string>> GetCollectionMembersAsync(string collection, CancellationToken ct = default) =>
+        Get<List<string>>($"{Inventory}collections/{Uri.EscapeDataString(collection)}/members", ct);
+
+    public Task<CollectionPreview> PreviewCollectionAsync(Protocol.CollectionDefinition collection, CancellationToken ct = default) =>
+        Post<CollectionPreview>(Inventory + "collections/preview", collection, ct);
+
+    public async Task<CollectionView> SaveCollectionAsync(Protocol.CollectionDefinition collection, CancellationToken ct = default)
+    {
+        using var response = await Send(() => _http.PutAsJsonAsync(Inventory + "collections", collection, Json, ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+        return (await response.Content.ReadFromJsonAsync<CollectionView>(Json, ct).ConfigureAwait(false))!;
+    }
+
+    public async Task DeleteCollectionAsync(string id, CancellationToken ct = default)
+    {
+        using var response = await Send(() => _http.DeleteAsync($"{Inventory}collections/{Uri.EscapeDataString(id)}", ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+    }
+
+    public Task<List<FieldView>> GetInventoryFieldsAsync(CancellationToken ct = default) => Get<List<FieldView>>(Inventory + "fields", ct);
+
+    public Task<List<SoftwareView>> GetSoftwareAsync(string? search = null, CancellationToken ct = default) =>
+        Get<List<SoftwareView>>(Inventory + "software" + (string.IsNullOrWhiteSpace(search) ? string.Empty : "?q=" + Uri.EscapeDataString(search)), ct);
+
+    public Task<List<SoftwareInstallView>> GetSoftwareInstallsAsync(string name, string? version = null, CancellationToken ct = default) =>
+        Get<List<SoftwareInstallView>>($"{Inventory}software/installs?name={Uri.EscapeDataString(name)}" +
+                                       (version is null ? string.Empty : "&version=" + Uri.EscapeDataString(version)), ct);
+
+    public Task<List<ChangeView>> GetChangesAsync(string? computer = null, int days = 30, CancellationToken ct = default) =>
+        Get<List<ChangeView>>($"{Inventory}changes?days={days}" + (computer is null ? string.Empty : "&computer=" + Uri.EscapeDataString(computer)), ct);
+
+    public Task<Protocol.InventorySettings> GetInventorySettingsAsync(CancellationToken ct = default) => Get<Protocol.InventorySettings>(Inventory + "settings", ct);
+
+    public async Task<Protocol.InventorySettings> SaveInventorySettingsAsync(Protocol.InventorySettings settings, CancellationToken ct = default)
+    {
+        using var response = await Send(() => _http.PutAsJsonAsync(Inventory + "settings", settings, Json, ct)).ConfigureAwait(false);
+        await EnsureOk(response, ct).ConfigureAwait(false);
+        return (await response.Content.ReadFromJsonAsync<Protocol.InventorySettings>(Json, ct).ConfigureAwait(false))!;
+    }
+
+    public Task<SyncResult> SyncActiveDirectoryAsync(CancellationToken ct = default) => Post<SyncResult>(Inventory + "sync", new { }, ct);
+
     private async Task<T> Get<T>(string path, CancellationToken ct)
     {
         using var timeout = Timed(ct);

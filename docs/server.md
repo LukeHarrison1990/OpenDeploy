@@ -103,7 +103,7 @@ The console and command line use a small JSON-over-HTTP API on the pipe. The cli
 | `DELETE /api/groups/{name}` | Deletes a folder; what was in it moves up a level |
 | `POST /api/folders/move` | Moves packages and folders into a folder (`folder`, null for the top level), packages before `before` |
 | `GET /api/folders/notes`, `DELETE` | Packages that were in more than one group when folders replaced groups (shown once by the console) |
-| `POST /api/targets/resolve` | Turns names and an Active Directory query into a list of computers |
+| `POST /api/targets/resolve` | Turns names, an Active Directory query and inventory collections (`collections`) into a list of computers |
 | `GET /api/directory?parent=` | What's inside a domain, OU or container (no parent: the domain) |
 | `GET /api/directory/search?q=` | Computers, groups and OUs whose name contains the text |
 | `POST /api/directory/computers` | Turns OUs, groups and computers into computer names (sub-OUs and nested groups count) |
@@ -115,5 +115,6 @@ The console and command line use a small JSON-over-HTTP API on the pipe. The cli
 | `POST /api/library/import` | Imports packages from WinGet |
 | `GET /api/library/updates` | Checks library packages for newer versions |
 | `POST /api/library/update` | Updates library packages |
+| `/api/inventory/...` | The inventory: computers, scans, collections, software, changes and settings. See [inventory.md](inventory.md#the-api) |
 
 Errors come back as `{"error": "..."}` with status 400 (bad request) or 404 (not found).

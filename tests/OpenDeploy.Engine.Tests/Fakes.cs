@@ -99,6 +99,7 @@ public sealed class FakeRemoteHost : IRemoteHost
         Directory.CreateDirectory(AdminShare);
         Processes = processes ?? new FakeProcessRunner();
         System = new FakeTargetSystem { OnRestart = () => _offlineChecks = 3 };
+        Inventory = new FakeInventorySource { ComputerName = computerName.ToUpperInvariant() };
     }
 
     public string ComputerName { get; }
@@ -136,15 +137,32 @@ public sealed class FakeRemoteHost : IRemoteHost
         }
     }
 
+    /// <summary>What a scan of this computer finds.</summary>
+    public FakeInventorySource Inventory { get; }
+
+    public int Scans { get; private set; }
+
     public void StartService(string name)
     {
-        var jobDir = Directory.GetDirectories(Path.Combine(AdminShare, "OpenDeploy")).Single();
+        var jobDir = Directory.GetDirectories(Path.Combine(AdminShare, "OpenDeploy"))
+            .Single(d => File.Exists(Path.Combine(d, name.StartsWith("ODScan_", StringComparison.Ordinal) ? "scan.json" : "job.json")));
         CopiedRunner = File.ReadAllText(Path.Combine(jobDir, "ODRunner.exe"));
         RunnerStarts++;
-        var agent = new JobAgent(System, Processes);
+        Task task;
+        if (File.Exists(Path.Combine(jobDir, "scan.json")))
+        {
+            Scans++;
+            var collector = new OpenDeploy.Agent.Inventory.InventoryCollector(Inventory);
+            task = Task.Run(() => collector.RunAsync(jobDir));
+        }
+        else
+        {
+            var agent = new JobAgent(System, Processes);
+            task = Task.Run(() => agent.RunAsync(jobDir));
+        }
         lock (_services)
         {
-            _services[name] = Task.Run(() => agent.RunAsync(jobDir));
+            _services[name] = task;
         }
     }
 

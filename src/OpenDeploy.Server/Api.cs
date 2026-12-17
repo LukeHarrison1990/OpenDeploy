@@ -74,7 +74,7 @@ internal static class Api
         api.MapGet("/packages/{name}/problems", (string name, PackageRepository repo) =>
             new PackageValidator(repo).Validate(repo.Get(name)));
 
-        api.MapPost("/targets/resolve", (TargetQuery query) => ResolveTargets(query, directory));
+        api.MapPost("/targets/resolve", (TargetQuery query, InventoryService inventory) => ResolveTargets(query, directory, inventory));
 
         api.MapGet("/directory", (string? parent) => RequireDirectory(directory).Children(parent).Select(ItemView));
 
@@ -128,13 +128,13 @@ internal static class Api
             return Results.NoContent();
         });
 
-        api.MapPost("/deployments", (DeploymentRequest request, DeploymentManager deployments, GroupRepository groups) =>
+        api.MapPost("/deployments", (DeploymentRequest request, DeploymentManager deployments, GroupRepository groups, InventoryService inventory) =>
         {
             if (runners is null)
             {
                 throw new InvalidOperationException("The runners (runners\\win-x64\\ODRunner.exe) aren't installed next to opendeploy-server.exe.");
             }
-            var targets = ResolveTargets(request.Targets, directory);
+            var targets = ResolveTargets(request.Targets, directory, inventory);
             var options = new DeploymentOptions
             {
                 ThrottleLimit = Math.Clamp(request.ThrottleLimit ?? 8, 1, 128),
@@ -201,9 +201,13 @@ internal static class Api
         api.MapPost("/library/update", (List<string> names, LibraryService library, CancellationToken ct) => library.UpdateAsync(names, ct));
     }
 
-    internal static IReadOnlyList<string> ResolveTargets(TargetQuery query, IDirectoryLookup? directory)
+    internal static IReadOnlyList<string> ResolveTargets(TargetQuery query, IDirectoryLookup? directory, InventoryService? inventory = null)
     {
         var names = new List<string>(query.Computers ?? []);
+        if (query.Collections is { Count: > 0 } collections)
+        {
+            names.AddRange((inventory ?? throw new InvalidOperationException("The inventory isn't available.")).ComputersIn(collections));
+        }
         if (query.ActiveDirectory is { } ad)
         {
             if (directory is null)

@@ -33,7 +33,8 @@ public sealed record DirectoryRef(string DistinguishedName, string Kind);
 /// <summary>Turns OUs, groups and computers into the computer names they stand for.</summary>
 public sealed record DirectoryComputersRequest(IReadOnlyList<DirectoryRef> Items, bool IncludeDisabled = false);
 
-public sealed record TargetQuery(IReadOnlyList<string>? Computers = null, DirectoryQueryDto? ActiveDirectory = null);
+/// <summary>Computers by name, from Active Directory, and in inventory collections (by ID or name), all together.</summary>
+public sealed record TargetQuery(IReadOnlyList<string>? Computers = null, DirectoryQueryDto? ActiveDirectory = null, IReadOnlyList<string>? Collections = null);
 
 /// <summary>
 /// Starts a deployment of one package (Package), several in order (Packages), or a folder

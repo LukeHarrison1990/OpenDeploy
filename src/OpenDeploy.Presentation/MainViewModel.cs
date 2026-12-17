@@ -8,9 +8,10 @@ public enum Screen
     Packages,
     Library,
     Deployments,
+    Inventory,
 }
 
-/// <summary>The main window: the sidebar, toolbar and status bar around the three screens.</summary>
+/// <summary>The main window: the sidebar, toolbar and status bar around the screens.</summary>
 public sealed class MainViewModel : ObservableObject
 {
     public const string HelpUrl = "https://lukeharrison1990.github.io/OpenDeploy/guide/";
@@ -24,6 +25,7 @@ public sealed class MainViewModel : ObservableObject
         Packages = new PackagesViewModel(session, DeployAsync);
         Library = new LibraryViewModel(session, RefreshPackagesAsync);
         Deployments = new DeploymentsViewModel(session, DeployAsync);
+        Inventory = new InventoryViewModel(session, DeployAsync);
         Updates = new UpdatesViewModel(session);
         RefreshCommand = new AsyncCommand(RefreshAsync);
         DeployCommand = new AsyncCommand(() => _screen == Screen.Packages && Packages.Selected is not null
@@ -50,6 +52,8 @@ public sealed class MainViewModel : ObservableObject
     public LibraryViewModel Library { get; }
 
     public DeploymentsViewModel Deployments { get; }
+
+    public InventoryViewModel Inventory { get; }
 
     /// <summary>New OpenDeploy releases, for the banner and the sidebar.</summary>
     public UpdatesViewModel Updates { get; }
@@ -81,9 +85,14 @@ public sealed class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(ShowPackages));
                 OnPropertyChanged(nameof(ShowLibrary));
                 OnPropertyChanged(nameof(ShowDeployments));
+                OnPropertyChanged(nameof(ShowInventory));
                 if (value == Screen.Library)
                 {
                     _ = Session.RunAsync("Loading the package library", () => Library.LoadAsync(Packages.All));
+                }
+                else if (value == Screen.Inventory)
+                {
+                    _ = Session.RunAsync("Loading the inventory", Inventory.LoadAsync);
                 }
             }
         }
@@ -122,6 +131,18 @@ public sealed class MainViewModel : ObservableObject
             if (value)
             {
                 Screen = Screen.Deployments;
+            }
+        }
+    }
+
+    public bool ShowInventory
+    {
+        get => _screen == Screen.Inventory;
+        set
+        {
+            if (value)
+            {
+                Screen = Screen.Inventory;
             }
         }
     }
@@ -168,6 +189,10 @@ public sealed class MainViewModel : ObservableObject
             {
                 await Library.LoadAsync(Packages.All).ConfigureAwait(true);
             }
+            if (_screen == Screen.Inventory)
+            {
+                await Inventory.LoadAsync().ConfigureAwait(true);
+            }
             _loaded = true;
         }).ConfigureAwait(true);
         OnPropertyChanged(nameof(HasRunning));
@@ -194,6 +219,10 @@ public sealed class MainViewModel : ObservableObject
         {
             // Something started elsewhere (e.g. from the command line) or finished.
             await Session.RunQuietlyAsync(() => Deployments.LoadAsync()).ConfigureAwait(true);
+        }
+        if (_screen == Screen.Inventory)
+        {
+            await Session.RunQuietlyAsync(Inventory.TickAsync).ConfigureAwait(true);
         }
         OnPropertyChanged(nameof(HasRunning));
         OnPropertyChanged(nameof(RunningText));

@@ -88,4 +88,49 @@ public interface IOpenDeployServer
     Task<List<UpdateView>> CheckUpdatesAsync(CancellationToken ct = default);
 
     Task<List<UpdateView>> UpdateAsync(IReadOnlyList<string> packageNames, CancellationToken ct = default);
+
+    // ---- Inventory ----
+
+    Task<InventoryStatus> GetInventoryStatusAsync(CancellationToken ct = default);
+
+    /// <summary>Computers in the inventory; with a collection (ID or name), just the ones in it.</summary>
+    Task<List<ComputerView>> GetComputersAsync(string? collection = null, CancellationToken ct = default);
+
+    Task<ComputerDetailView> GetComputerAsync(string name, CancellationToken ct = default);
+
+    Task<AddComputersResult> AddComputersAsync(AddComputersRequest request, CancellationToken ct = default);
+
+    Task RemoveComputersAsync(IReadOnlyList<string> computers, CancellationToken ct = default);
+
+    Task SetComputerNotesAsync(string name, string? notes, CancellationToken ct = default);
+
+    Task<ScanQueued> ScanAsync(IReadOnlyList<string> computers, CancellationToken ct = default);
+
+    Task<WakeResult> WakeAsync(IReadOnlyList<string> computers, CancellationToken ct = default);
+
+    Task<List<CollectionView>> GetCollectionsAsync(CancellationToken ct = default);
+
+    Task<List<string>> GetCollectionMembersAsync(string collection, CancellationToken ct = default);
+
+    Task<CollectionPreview> PreviewCollectionAsync(Protocol.CollectionDefinition collection, CancellationToken ct = default);
+
+    /// <summary>Saves a new (no ID) or changed collection.</summary>
+    Task<CollectionView> SaveCollectionAsync(Protocol.CollectionDefinition collection, CancellationToken ct = default);
+
+    Task DeleteCollectionAsync(string id, CancellationToken ct = default);
+
+    Task<List<FieldView>> GetInventoryFieldsAsync(CancellationToken ct = default);
+
+    Task<List<SoftwareView>> GetSoftwareAsync(string? search = null, CancellationToken ct = default);
+
+    Task<List<SoftwareInstallView>> GetSoftwareInstallsAsync(string name, string? version = null, CancellationToken ct = default);
+
+    /// <summary>Changes over the last few days, for one computer or all.</summary>
+    Task<List<ChangeView>> GetChangesAsync(string? computer = null, int days = 30, CancellationToken ct = default);
+
+    Task<Protocol.InventorySettings> GetInventorySettingsAsync(CancellationToken ct = default);
+
+    Task<Protocol.InventorySettings> SaveInventorySettingsAsync(Protocol.InventorySettings settings, CancellationToken ct = default);
+
+    Task<SyncResult> SyncActiveDirectoryAsync(CancellationToken ct = default);
 }

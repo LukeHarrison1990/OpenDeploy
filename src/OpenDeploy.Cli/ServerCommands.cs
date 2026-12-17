@@ -27,7 +27,8 @@ internal static class ServerCommands
         var names = new List<string>(OpenDeploy.Engine.TargetList.Build(cl.PositionalsFrom(group is null ? 2 : 1), cl.Option("file")));
         var ad = new DirectoryQueryDto(cl.Option("ad-ou"), cl.Option("ad-group"), cl.Option("ad-filter"), cl.Flag("include-disabled"), cl.Flag("ad-all"));
         var useAd = ad.SearchBase is not null || ad.Group is not null || ad.Filter is not null || ad.All;
-        var query = new TargetQuery(names, useAd ? ad : null);
+        var collections = cl.Option("collection") is { } collection ? new[] { collection } : null;
+        var query = new TargetQuery(names, useAd ? ad : null, collections);
 
         using var client = Connect(cl);
         var targets = await client.ResolveTargetsAsync(query, ct).ConfigureAwait(false);

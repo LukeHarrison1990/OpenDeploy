@@ -6,6 +6,7 @@ using System.Security.Principal;
 using System.Text.Json;
 using OpenDeploy.Client;
 using OpenDeploy.Core.Common;
+using OpenDeploy.Core.Inventory;
 using OpenDeploy.Core.Library;
 using OpenDeploy.Core.Packages;
 using OpenDeploy.Engine;
@@ -68,6 +69,12 @@ public sealed record ServerServices
     public IDirectoryLookup? Directory { get; init; }
     public EngineTimings? Timings { get; init; }
     public HttpMessageHandler? WebHandler { get; init; }
+
+    /// <summary>Sends Wake-on-LAN packets (tests record them instead).</summary>
+    public IWakeOnLan? Wake { get; init; }
+
+    /// <summary>How often the inventory's background work runs (tests shorten it).</summary>
+    public InventoryTimings? InventoryTimings { get; init; }
 
     /// <summary>The HTTPS certificate for the network port (normally from the certificate store).</summary>
     public System.Security.Cryptography.X509Certificates.X509Certificate2? Certificate { get; init; }
@@ -135,6 +142,17 @@ public static partial class ServerApp
         builder.Services.AddSingleton(new HistoryStore(settings.Paths));
         builder.Services.AddSingleton(new DeploymentEngine(hostFactory, runners ?? new RunnerFiles(string.Empty, string.Empty), services.Timings));
         builder.Services.AddSingleton<DeploymentManager>();
+        var inventoryDb = InventoryDatabase.Open(settings.Paths);
+        builder.Services.AddSingleton(inventoryDb);
+        builder.Services.AddSingleton(sp => new InventoryService(
+            inventoryDb,
+            runners is null ? null : new InventoryScanner(hostFactory, runners, services.Timings),
+            repository,
+            directory,
+            services.Wake ?? new WakeOnLan(),
+            sp.GetRequiredService<ILogger<InventoryService>>(),
+            timings: services.InventoryTimings));
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<InventoryService>());
         builder.Services.AddSingleton(_ => new LibraryService(repository,
             services.WebHandler is null ? WinGetClient.CreateHttpClient() : new HttpClient(services.WebHandler, disposeHandler: false),
             Path.Combine(settings.Paths.Cache, "WinGet")));
@@ -156,12 +174,14 @@ public static partial class ServerApp
             }
         }
         app.Lifetime.ApplicationStopped.Register(() => LogStopped(log));
+        app.Lifetime.ApplicationStopped.Register(inventoryDb.Dispose);
         app.Use(HandleErrors);
         if (settings.NetworkPort is { } networkPort)
         {
             NetworkAccess.Protect(app, networkPort, settings.AllowedUsers);
         }
         Api.Map(app, runners, directory);
+        InventoryApi.Map(app);
         app.Lifetime.ApplicationStopping.Register(() =>
             app.Services.GetRequiredService<DeploymentManager>().StopAllAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult());
         return app;
@@ -202,6 +222,7 @@ public static partial class ServerApp
     private static int? Status(Exception ex) => ex switch
     {
         PackageNotFoundException or WinGetPackageNotFoundException or KeyNotFoundException or FileNotFoundException => StatusCodes.Status404NotFound,
+        System.Text.Json.JsonException => StatusCodes.Status400BadRequest,
         ArgumentException or InvalidOperationException or FormatException or NoSuitableInstallerException or PlatformNotSupportedException => StatusCodes.Status400BadRequest,
         BadHttpRequestException => StatusCodes.Status400BadRequest,
         _ => null,

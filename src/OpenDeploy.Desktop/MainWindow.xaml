@@ -36,6 +36,7 @@
                     <RadioButton Style="{StaticResource Nav}" Tag="&#xE7B8;" Content="Packages" IsChecked="{Binding ShowPackages}"/>
                     <RadioButton Style="{StaticResource Nav}" Tag="&#xE8F1;" Content="Package Library" IsChecked="{Binding ShowLibrary}"/>
                     <RadioButton Style="{StaticResource Nav}" Tag="&#xE81C;" Content="Deployments" IsChecked="{Binding ShowDeployments}"/>
+                    <RadioButton Style="{StaticResource Nav}" Tag="&#xE7F4;" Content="Inventory" IsChecked="{Binding ShowInventory}"/>
                     <Border Margin="52,4,16,0" Background="#2B6CB0" CornerRadius="9" Padding="8,2" HorizontalAlignment="Left"
                             Visibility="{Binding HasRunning, Converter={StaticResource Visible}}">
                         <TextBlock Text="{Binding RunningText}" Foreground="White" FontSize="11"/>
@@ -525,6 +526,493 @@
                                  TextWrapping="Wrap" FontSize="12" Text="{Binding Output, Mode=OneWay}"/>
                     </Grid>
                 </Grid>
+            </Grid>
+            <!-- INVENTORY -->
+            <Grid DataContext="{Binding Inventory}"
+                  Visibility="{Binding DataContext.ShowInventory, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <DockPanel Margin="0,0,0,10">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource Primary}" Content="Add computers..." Command="{Binding AddCommand}"
+                                ToolTip="Add computers by name, from a file, or from Active Directory"/>
+                        <Button Content="Settings..." Command="{Binding SettingsCommand}" Margin="0"
+                                ToolTip="How often to check and scan, what to scan, custom scanners, and Active Directory"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Inventory" Style="{StaticResource H1}"/>
+                        <TextBlock Style="{StaticResource MutedText}">
+                            <Run Text="{Binding StatusText, Mode=OneWay}"/>
+                            <Run Text=" · Scanned over the network like deployments (ADMIN$), so nothing is installed on the computers." Foreground="{StaticResource Muted}"/>
+                        </TextBlock>
+                    </StackPanel>
+                </DockPanel>
+                <Border Grid.Row="1" Style="{StaticResource Banner}" Margin="0,0,0,10"
+                        Visibility="{Binding CannotScan, Converter={StaticResource Visible}}">
+                    <StackPanel>
+                        <TextBlock Text="This server can't scan computers" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                                   Text="The runners (runners\win-x64\ODRunner.exe) aren't installed next to the OpenDeploy Server. Reinstall the server to scan, and to deploy."/>
+                    </StackPanel>
+                </Border>
+
+                <TabControl Grid.Row="2" SelectedIndex="{Binding TabIndex}" Background="Transparent" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+
+                    <!-- Computers -->
+                    <TabItem Header="Computers">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="270" MinWidth="200"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Collections -->
+                            <Border Style="{StaticResource Card}" Padding="8">
+                                <DockPanel>
+                                    <DockPanel DockPanel.Dock="Top" Margin="4,0,0,6">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE710;" ToolTip="New collection or folder"
+                                                Click="NewCollectionMenu_Click">
+                                            <Button.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="New collection (rules)..." Command="{Binding NewCollectionCommand}"/>
+                                                    <MenuItem Header="New collection of the selected computers..." Command="{Binding NewFromSelectionCommand}"/>
+                                                    <MenuItem Header="New folder..." Command="{Binding NewFolderCommand}"/>
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
+                                        </Button>
+                                        <TextBlock Text="Collections" Style="{StaticResource H2}" Margin="0" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                                        <Button Content="Edit..." Command="{Binding EditCollectionCommand}" ToolTip="Change the selected collection (OpenDeploy's own can't be changed)"/>
+                                        <Button Content="Duplicate..." Command="{Binding DuplicateCollectionCommand}" ToolTip="Make your own copy, to change"/>
+                                        <Button Content="Delete" Command="{Binding DeleteCollectionCommand}" Margin="0"/>
+                                    </WrapPanel>
+                                    <TreeView ItemsSource="{Binding Collections}" BorderThickness="0" Background="Transparent">
+                                        <TreeView.ItemContainerStyle>
+                                            <Style TargetType="TreeViewItem">
+                                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                                <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
+                                                <Setter Property="Padding" Value="2,3"/>
+                                                <Setter Property="ToolTip" Value="{Binding Tooltip}"/>
+                                            </Style>
+                                        </TreeView.ItemContainerStyle>
+                                        <TreeView.ItemTemplate>
+                                            <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <StackPanel.Style>
+                                                        <Style TargetType="StackPanel">
+                                                            <Style.Triggers>
+                                                                <MultiDataTrigger>
+                                                                    <MultiDataTrigger.Conditions>
+                                                                        <Condition Binding="{Binding IsEmpty}" Value="True"/>
+                                                                        <Condition Binding="{Binding IsFolder}" Value="False"/>
+                                                                    </MultiDataTrigger.Conditions>
+                                                                    <Setter Property="Opacity" Value="0.55"/>
+                                                                </MultiDataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </StackPanel.Style>
+                                                    <TextBlock Text="{Binding Icon}" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Accent}" Margin="0,0,7,0"/>
+                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                                    <Border Background="#EDF0F5" CornerRadius="8" Padding="6,0" Margin="7,0,0,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding CountText}" FontSize="11" Foreground="{StaticResource Muted}"/>
+                                                    </Border>
+                                                </StackPanel>
+                                            </HierarchicalDataTemplate>
+                                        </TreeView.ItemTemplate>
+                                    </TreeView>
+                                </DockPanel>
+                            </Border>
+                            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
+
+                            <!-- Computers in the collection, and the selected one -->
+                            <Grid Grid.Column="2">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="3*" MinHeight="140"/>
+                                    <RowDefinition Height="8"/>
+                                    <RowDefinition Height="4*" MinHeight="180"/>
+                                </Grid.RowDefinitions>
+                                <DockPanel Margin="0,0,0,8">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="{Binding DeployCollectionText}" Command="{Binding DeployToCollectionCommand}"
+                                                ToolTip="Open the Deploy dialog with every computer in this collection (and, for outdated software, its package)"/>
+                                        <Button Content="Scan all" Command="{Binding ScanAllCommand}" ToolTip="Scan every computer in this collection now"/>
+                                        <Button Content="Export..." Command="{Binding ExportCommand}" Margin="0" ToolTip="Save this list as a CSV file (opens in Excel)"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding CollectionTitle}" Style="{StaticResource H2}" Margin="0"/>
+                                        <TextBlock Text="{Binding CollectionDescription}" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding CollectionDescription}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Grid.Row="1" Margin="0,0,0,8">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding CountText}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,12,0"/>
+                                        <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Muted}" Margin="0,0,6,0"/>
+                                        <TextBox Width="200" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="Filter by name, Windows, model, user, IP or MAC address, serial number or notes"/>
+                                    </StackPanel>
+                                    <WrapPanel>
+                                        <Button Content="Scan now" Command="{Binding ScanCommand}" ToolTip="Scan the selected computers (Ctrl+click or Shift+click to select several)"/>
+                                        <Button Content="Deploy..." Command="{Binding DeployCommand}" ToolTip="Deploy to the selected computers"/>
+                                        <Button Content="Wake" Command="{Binding WakeCommand}" ToolTip="Send Wake-on-LAN to the selected computers"/>
+                                        <Button Content="Remote Desktop" Command="{Binding RemoteDesktopCommand}"/>
+                                        <Button Content="Open C$" Command="{Binding OpenDriveCommand}" ToolTip="Open the computer's C: drive in File Explorer"/>
+                                        <Button Content="Manage" Command="{Binding ManageCommand}" ToolTip="Open Computer Management for this computer"/>
+                                        <Button Content="Remove" Command="{Binding RemoveCommand}" Margin="0"/>
+                                    </WrapPanel>
+                                </DockPanel>
+
+                                <!-- Nothing in the inventory yet -->
+                                <Border Grid.Row="2" Grid.RowSpan="3" Style="{StaticResource Card}" Padding="28" Panel.ZIndex="1"
+                                        Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
+                                    <StackPanel MaxWidth="560" HorizontalAlignment="Left">
+                                        <TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="32" Foreground="{StaticResource Accent}" HorizontalAlignment="Left"/>
+                                        <TextBlock Text="Start your inventory" Style="{StaticResource H1}" Margin="0,10,0,6"/>
+                                        <TextBlock TextWrapping="Wrap" LineHeight="20" Foreground="{StaticResource Ink}"
+                                                   Text="Add computers by name, from a file, or from an Active Directory OU or group. OpenDeploy scans each one over the network the same way it deploys (ADMIN$ and a temporary service), so there's no agent to install. It then keeps them up to date: it checks which are online, rescans every day, and records what changes."/>
+                                        <TextBlock TextWrapping="Wrap" LineHeight="20" Foreground="{StaticResource Ink}" Margin="0,10,0,0"
+                                                   Text="Collections group computers by rules, such as 'Windows 10' or 'Chrome older than the version in my package', and you can deploy straight to them."/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                                            <Button Style="{StaticResource Primary}" Content="Add computers..." Command="{Binding AddCommand}"/>
+                                            <Button Content="Add from Active Directory automatically..." Command="{Binding SettingsCommand}"
+                                                    ToolTip="Choose OUs or groups in the settings; new computers there are added by themselves"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <DataGrid x:Name="ComputerGrid" Grid.Row="2" ItemsSource="{Binding Computers}" SelectedItem="{Binding Selected}"
+                                          SelectionMode="Extended" local:SelectionSync.Enabled="True" CanUserSortColumns="True">
+                                    <DataGrid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Scan now" FontWeight="SemiBold"
+                                                      Command="{Binding PlacementTarget.DataContext.ScanCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            <MenuItem Header="Deploy..."
+                                                      Command="{Binding PlacementTarget.DataContext.DeployCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            <MenuItem Header="Wake (Wake-on-LAN)"
+                                                      Command="{Binding PlacementTarget.DataContext.WakeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            <Separator/>
+                                            <MenuItem Header="Remote Desktop"
+                                                      Command="{Binding PlacementTarget.DataContext.RemoteDesktopCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            <MenuItem Header="Open C$ in File Explorer"
+                                                      Command="{Binding PlacementTarget.DataContext.OpenDriveCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            <MenuItem Header="Computer Management"
+                                                      Command="{Binding PlacementTarget.DataContext.ManageCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            <MenuItem Header="Copy computer names"
+                                                      Command="{Binding PlacementTarget.DataContext.CopyNamesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            <Separator/>
+                                            <MenuItem Header="New collection of these computers..."
+                                                      Command="{Binding PlacementTarget.DataContext.NewFromSelectionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            <MenuItem Header="Remove from the inventory"
+                                                      Command="{Binding PlacementTarget.DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                        </ContextMenu>
+                                    </DataGrid.ContextMenu>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Computer" Binding="{Binding Name}" Width="140"/>
+                                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="95" ElementStyle="{StaticResource StatusText}"/>
+                                        <DataGridTextColumn Header="Windows" Binding="{Binding Windows}" Width="2*"/>
+                                        <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="2*"/>
+                                        <DataGridTextColumn Header="Signed in" Binding="{Binding User}" Width="1.3*"/>
+                                        <DataGridTextColumn Header="IP address" Binding="{Binding IpAddress}" Width="110"/>
+                                        <DataGridTextColumn Header="Free on C:" Binding="{Binding FreeSpace}" SortMemberPath="FreeBytes" Width="105"/>
+                                        <DataGridTextColumn Header="Memory" Binding="{Binding Memory}" SortMemberPath="MemoryBytes" Width="75"/>
+                                        <DataGridTextColumn Header="Last scanned" Binding="{Binding LastScanText}" SortMemberPath="LastScanSort" Width="115"/>
+                                        <DataGridTemplateColumn Header="" Width="110" SortMemberPath="ScanProblem">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding ScanProblem}" Style="{StaticResource StatusText}" ToolTip="{Binding ScanTooltip}"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <GridSplitter Grid.Row="3" HorizontalAlignment="Stretch" Background="Transparent"/>
+
+                                <!-- The selected computer -->
+                                <Border Grid.Row="4" Style="{StaticResource Card}" Padding="12,10">
+                                    <DockPanel>
+                                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding DetailCounts}" Style="{StaticResource MutedText}" VerticalAlignment="Bottom"/>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding DetailTitle}" Style="{StaticResource H2}" Margin="0"/>
+                                                <TextBlock Text="{Binding DetailSubtitle}" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TabControl Visibility="{Binding HasDetail, Converter={StaticResource Visible}}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                                            <TabItem Header="Summary">
+                                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding MemberOf}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                                        <ItemsControl ItemsSource="{Binding Summary}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel Orientation="Horizontal"/>
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <StackPanel Width="340" Margin="0,0,24,14">
+                                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Margin="0,0,0,4"/>
+                                                                        <ItemsControl ItemsSource="{Binding Items}">
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate>
+                                                                                    <DockPanel Margin="0,1">
+                                                                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" Width="110" Foreground="{StaticResource Muted}"/>
+                                                                                        <TextBlock Text="{Binding Value}" TextWrapping="Wrap">
+                                                                                            <TextBlock.Style>
+                                                                                                <Style TargetType="TextBlock">
+                                                                                                    <Style.Triggers>
+                                                                                                        <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                                                                                                            <Setter Property="Foreground" Value="#B7791F"/>
+                                                                                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                                                        </DataTrigger>
+                                                                                                    </Style.Triggers>
+                                                                                                </Style>
+                                                                                            </TextBlock.Style>
+                                                                                        </TextBlock>
+                                                                                    </DockPanel>
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                    </StackPanel>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </ScrollViewer>
+                                            </TabItem>
+                                            <TabItem Header="Programs">
+                                                <DockPanel>
+                                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                                                        <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Muted}" Margin="0,0,6,0"/>
+                                                        <TextBox Width="220" Text="{Binding SoftwareFilter, UpdateSourceTrigger=PropertyChanged}" ToolTip="Filter by name or publisher"/>
+                                                    </StackPanel>
+                                                    <DataGrid ItemsSource="{Binding SoftwareRows}">
+                                                        <DataGrid.Columns>
+                                                            <DataGridTextColumn Header="Program" Binding="{Binding Name}" Width="2*"/>
+                                                            <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="*"/>
+                                                            <DataGridTextColumn Header="Publisher" Binding="{Binding Publisher}" Width="1.5*"/>
+                                                            <DataGridTextColumn Header="Installed for" Binding="{Binding For}" Width="*"/>
+                                                            <DataGridTextColumn Header="Installed" Binding="{Binding Installed}" Width="90"/>
+                                                            <DataGridTextColumn Header="Bits" Binding="{Binding Architecture}" Width="50"/>
+                                                        </DataGrid.Columns>
+                                                    </DataGrid>
+                                                </DockPanel>
+                                            </TabItem>
+                                            <TabItem Header="Windows updates">
+                                                <DataGrid ItemsSource="{Binding Hotfixes}">
+                                                    <DataGrid.Columns>
+                                                        <DataGridTextColumn Header="Update" Binding="{Binding Id}" Width="120"/>
+                                                        <DataGridTextColumn Header="Kind" Binding="{Binding Description}" Width="*"/>
+                                                        <DataGridTextColumn Header="Installed" Binding="{Binding Installed}" Width="120"/>
+                                                    </DataGrid.Columns>
+                                                </DataGrid>
+                                            </TabItem>
+                                            <TabItem Header="Drives">
+                                                <DataGrid ItemsSource="{Binding Disks}">
+                                                    <DataGrid.Columns>
+                                                        <DataGridTextColumn Header="Drive" Binding="{Binding Drive}" Width="60"/>
+                                                        <DataGridTextColumn Header="Label" Binding="{Binding Label}" Width="*"/>
+                                                        <DataGridTextColumn Header="File system" Binding="{Binding FileSystem}" Width="90"/>
+                                                        <DataGridTextColumn Header="Size" Binding="{Binding Size}" Width="90"/>
+                                                        <DataGridTextColumn Header="Free" Binding="{Binding Free}" Width="90"/>
+                                                        <DataGridTextColumn Header="Free %" Binding="{Binding FreePercent}" Width="70"/>
+                                                        <DataGridTextColumn Header="BitLocker" Binding="{Binding BitLocker}" Width="90"/>
+                                                    </DataGrid.Columns>
+                                                </DataGrid>
+                                            </TabItem>
+                                            <TabItem Header="Network">
+                                                <DataGrid ItemsSource="{Binding Adapters}">
+                                                    <DataGrid.Columns>
+                                                        <DataGridTextColumn Header="Adapter" Binding="{Binding Name}" Width="*"/>
+                                                        <DataGridTextColumn Header="Addresses" Binding="{Binding Addresses}" Width="1.5*"/>
+                                                        <DataGridTextColumn Header="MAC address" Binding="{Binding MacAddress}" Width="140"/>
+                                                        <DataGridTextColumn Header="Gateway" Binding="{Binding Gateways}" Width="*"/>
+                                                        <DataGridTextColumn Header="DNS" Binding="{Binding DnsServers}" Width="*"/>
+                                                        <DataGridTextColumn Header="DHCP" Binding="{Binding Dhcp}" Width="55"/>
+                                                        <DataGridTextColumn Header="Speed" Binding="{Binding Speed}" Width="90"/>
+                                                    </DataGrid.Columns>
+                                                </DataGrid>
+                                            </TabItem>
+                                            <TabItem Header="Services">
+                                                <DataGrid ItemsSource="{Binding Services}">
+                                                    <DataGrid.Columns>
+                                                        <DataGridTextColumn Header="Service" Binding="{Binding DisplayName}" Width="2*"/>
+                                                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
+                                                        <DataGridTextColumn Header="State" Binding="{Binding State}" Width="80"/>
+                                                        <DataGridTextColumn Header="Starts" Binding="{Binding StartMode}" Width="80"/>
+                                                        <DataGridTextColumn Header="Runs as" Binding="{Binding Account}" Width="*"/>
+                                                    </DataGrid.Columns>
+                                                </DataGrid>
+                                            </TabItem>
+                                            <TabItem Header="Users">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="3*"/>
+                                                        <ColumnDefinition Width="12"/>
+                                                        <ColumnDefinition Width="2*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Top" Text="Profiles on this computer" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                        <DataGrid ItemsSource="{Binding Profiles}">
+                                                            <DataGrid.Columns>
+                                                                <DataGridTextColumn Header="User" Binding="{Binding User}" Width="*"/>
+                                                                <DataGridTextColumn Header="Last used" Binding="{Binding LastUsed}" Width="120"/>
+                                                                <DataGridTextColumn Header="Folder" Binding="{Binding Path}" Width="*"/>
+                                                            </DataGrid.Columns>
+                                                        </DataGrid>
+                                                    </DockPanel>
+                                                    <DockPanel Grid.Column="2">
+                                                        <TextBlock DockPanel.Dock="Top" Text="Local administrators" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                        <ListBox ItemsSource="{Binding Administrators}"/>
+                                                    </DockPanel>
+                                                </Grid>
+                                            </TabItem>
+                                            <TabItem Header="Printers and shares">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="12"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <DataGrid ItemsSource="{Binding Printers}">
+                                                        <DataGrid.Columns>
+                                                            <DataGridTextColumn Header="Printer" Binding="{Binding Name}" Width="*"/>
+                                                            <DataGridTextColumn Header="Driver" Binding="{Binding Driver}" Width="*"/>
+                                                            <DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="100"/>
+                                                        </DataGrid.Columns>
+                                                    </DataGrid>
+                                                    <DataGrid Grid.Column="2" ItemsSource="{Binding Shares}">
+                                                        <DataGrid.Columns>
+                                                            <DataGridTextColumn Header="Share" Binding="{Binding Name}" Width="*"/>
+                                                            <DataGridTextColumn Header="Folder" Binding="{Binding Path}" Width="1.5*"/>
+                                                        </DataGrid.Columns>
+                                                    </DataGrid>
+                                                </Grid>
+                                            </TabItem>
+                                            <TabItem Header="Custom">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource MutedText}" Margin="0,0,0,6" TextWrapping="Wrap"
+                                                               Text="What your custom scanners found. Add scanners (a registry value, a file, or a PowerShell script) in the inventory settings."/>
+                                                    <DataGrid ItemsSource="{Binding Custom}">
+                                                        <DataGrid.Columns>
+                                                            <DataGridTextColumn Header="Scanner" Binding="{Binding Scanner}" Width="160"/>
+                                                            <DataGridTextColumn Header="Found" Binding="{Binding Values}" Width="*"/>
+                                                        </DataGrid.Columns>
+                                                    </DataGrid>
+                                                </DockPanel>
+                                            </TabItem>
+                                            <TabItem Header="Changes">
+                                                <DataGrid ItemsSource="{Binding ComputerChanges}">
+                                                    <DataGrid.Columns>
+                                                        <DataGridTextColumn Header="When" Binding="{Binding When}" SortMemberPath="Time" Width="120"/>
+                                                        <DataGridTextColumn Header="Change" Binding="{Binding Kind}" Width="120" ElementStyle="{StaticResource StatusText}"/>
+                                                        <DataGridTextColumn Header="What" Binding="{Binding Item}" Width="2*"/>
+                                                        <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="2*"/>
+                                                    </DataGrid.Columns>
+                                                </DataGrid>
+                                            </TabItem>
+                                            <TabItem Header="Notes">
+                                                <DockPanel>
+                                                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                                                        <Button Style="{StaticResource Primary}" Content="Save notes" Command="{Binding SaveNotesCommand}" Margin="0"/>
+                                                    </StackPanel>
+                                                    <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
+                                                             VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+                                                             ToolTip="Anything worth remembering: where it is, who it belongs to. The filter above searches notes too."/>
+                                                </DockPanel>
+                                            </TabItem>
+                                        </TabControl>
+                                    </DockPanel>
+                                </Border>
+                            </Grid>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- Programs across the inventory -->
+                    <TabItem Header="Software">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="3*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="2*"/>
+                            </Grid.ColumnDefinitions>
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SoftwareCountText}" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Muted}" Margin="0,0,6,0"/>
+                                        <TextBox Width="280" Text="{Binding SoftwareSearch, UpdateSourceTrigger=PropertyChanged, Delay=300}"
+                                                 ToolTip="Search programs by name or publisher"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DataGrid ItemsSource="{Binding Software}" SelectedItem="{Binding SelectedSoftware}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Program" Binding="{Binding Name}" Width="2*"/>
+                                        <DataGridTextColumn Header="Publisher" Binding="{Binding Publisher}" Width="1.3*"/>
+                                        <DataGridTextColumn Header="Computers" Binding="{Binding Computers}" Width="85"/>
+                                        <DataGridTextColumn Header="Versions" Binding="{Binding Versions, Converter={StaticResource Join}}" Width="1.5*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                            <Border Grid.Column="2" Style="{StaticResource Card}">
+                                <DockPanel>
+                                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Content="Make a collection..." Command="{Binding CollectionFromSoftwareCommand}" Margin="8,0,0,0"
+                                                ToolTip="A collection of every computer with this program, kept up to date"/>
+                                        <TextBlock Text="{Binding InstallsTitle}" Style="{StaticResource H2}" Margin="0" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                    <TextBlock DockPanel.Dock="Bottom" Text="Double-click a computer to see it." Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+                                    <DataGrid ItemsSource="{Binding Installs}" SelectedItem="{Binding SelectedInstall}">
+                                        <DataGrid.RowStyle>
+                                            <Style TargetType="DataGridRow">
+                                                <EventSetter Event="MouseDoubleClick" Handler="InstallRow_DoubleClick"/>
+                                            </Style>
+                                        </DataGrid.RowStyle>
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Computer" Binding="{Binding Computer}" Width="*"/>
+                                            <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="*"/>
+                                            <DataGridTextColumn Header="For" Binding="{Binding User, TargetNullValue=Everyone}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- What changed -->
+                    <TabItem Header="Changes">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Last" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,6,0"/>
+                                    <ComboBox Width="70" ItemsSource="{Binding ChangeDayChoices}" SelectedItem="{Binding ChangeDays}"/>
+                                    <TextBlock Text="days" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="6,0,16,0"/>
+                                    <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Muted}" Margin="0,0,6,0"/>
+                                    <TextBox Width="240" Text="{Binding ChangeFilter, UpdateSourceTrigger=PropertyChanged}" ToolTip="Filter by computer, program or kind of change"/>
+                                    <Button Content="Refresh" Command="{Binding RefreshChangesCommand}" Margin="12,0,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource MutedText}" Margin="0,6,0,0"
+                                       Text="Programs installed, removed and updated, Windows updates, hardware and local administrators, as each scan finds them."/>
+                            <DataGrid ItemsSource="{Binding Changes}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="When" Binding="{Binding When}" SortMemberPath="Time" Width="120"/>
+                                    <DataGridTextColumn Header="Computer" Binding="{Binding Computer}" Width="140"/>
+                                    <DataGridTextColumn Header="Change" Binding="{Binding Kind}" Width="130" ElementStyle="{StaticResource StatusText}"/>
+                                    <DataGridTextColumn Header="What" Binding="{Binding Item}" Width="2*"/>
+                                    <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="2*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </TabItem>
+                </TabControl>
             </Grid>
         </Grid>
     </DockPanel>

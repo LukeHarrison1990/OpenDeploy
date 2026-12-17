@@ -32,6 +32,9 @@ public interface IUserInterface
 
     /// <summary>Puts text on the clipboard.</summary>
     void CopyText(string text);
+
+    /// <summary>Starts a program on this computer, e.g. Remote Desktop to a computer in the inventory.</summary>
+    void Run(string program, string arguments);
 }
 
 /// <summary>Base for the view models of dialog windows.</summary>

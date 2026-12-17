@@ -1,0 +1,140 @@
+<Window x:Class="OpenDeploy.Desktop.CollectionEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:p="clr-namespace:OpenDeploy.Presentation;assembly=OpenDeploy.Presentation"
+        Title="Collection" Width="1040" Height="660" MinWidth="820" MinHeight="460"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Style="{StaticResource AppWindow}">
+    <Window.Resources>
+        <!-- One rule, or a group of rules (which holds rules shown the same way) -->
+        <DataTemplate DataType="{x:Type p:RuleEditor}">
+            <Grid Margin="0,0,0,6">
+                <!-- A rule -->
+                <DockPanel Visibility="{Binding IsRule, Converter={StaticResource Visible}}">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" Command="{Binding RemoveCommand}" ToolTip="Remove this rule"/>
+                    <WrapPanel>
+                        <ComboBox Width="230" ItemsSource="{Binding Fields}" SelectedItem="{Binding Field}" DisplayMemberPath="Label" Margin="0,0,6,0"/>
+                        <ComboBox Width="190" ItemsSource="{Binding Operators}" SelectedItem="{Binding Operator}" DisplayMemberPath="Label" Margin="0,0,6,0"/>
+                        <TextBox Width="200" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,6,0"
+                                 Visibility="{Binding ShowTextValue, Converter={StaticResource Visible}}"/>
+                        <ComboBox Width="200" ItemsSource="{Binding CollectionChoices}" SelectedItem="{Binding Value}" Margin="0,0,6,0"
+                                  Visibility="{Binding IsCollection, Converter={StaticResource Visible}}"/>
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsApplication, Converter={StaticResource Visible}}" Margin="0,0,6,0">
+                            <ComboBox Width="110" ItemsSource="{Binding VersionOperators}" SelectedItem="{Binding VersionOperator}" DisplayMemberPath="Label" Margin="0,0,6,0"/>
+                            <TextBox Width="110" Text="{Binding Version, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="A version to compare with, e.g. 131.0. Leave empty for any version."/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Hint}" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                    </WrapPanel>
+                </DockPanel>
+                <!-- A group -->
+                <Border Visibility="{Binding IsGroup, Converter={StaticResource Visible}}" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                        CornerRadius="6" Padding="10,8" Background="#FAFBFC">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" Command="{Binding RemoveCommand}" ToolTip="Remove this group"/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="A group matching" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <ComboBox Width="150" ItemsSource="{Binding MatchChoices}" SelectedItem="{Binding Match}"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <Button DockPanel.Dock="Bottom" HorizontalAlignment="Left" Content="Add a rule to the group" Command="{Binding AddChildCommand}" Margin="0"/>
+                        <ItemsControl ItemsSource="{Binding Children}"/>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="14"/>
+            <ColumnDefinition Width="280"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Name, kind and folder -->
+        <Grid Grid.ColumnSpan="3" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="6"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="Name" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <TextBox x:Name="NameBox" Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
+            <TextBlock Grid.Column="3" Text="Holds" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <ComboBox Grid.Column="4" ItemsSource="{Binding KindChoices}" SelectedItem="{Binding Kind}" DisplayMemberPath="Label" IsEnabled="{Binding CanChangeKind}"/>
+            <TextBlock Grid.Row="2" Text="Description" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"/>
+            <TextBlock Grid.Row="2" Grid.Column="3" Text="In folder" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <ComboBox Grid.Row="2" Grid.Column="4" ItemsSource="{Binding FolderChoices}" SelectedItem="{Binding Parent}" DisplayMemberPath="Label"/>
+        </Grid>
+
+        <!-- Rules -->
+        <Border Grid.Row="1" Style="{StaticResource Card}" Visibility="{Binding IsDynamic, Converter={StaticResource Visible}}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+                    <TextBlock Text="Computers that match" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                    <ComboBox Width="170" ItemsSource="{Binding MatchChoices}" SelectedItem="{Binding Match}" DisplayMemberPath="Label"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+                    <Button Content="Add a rule" Command="{Binding AddRuleCommand}"/>
+                    <Button Content="Add a group of rules" Command="{Binding AddGroupCommand}" Margin="0"
+                            ToolTip="Rules that match together, e.g. any of several programs, inside rules that must all match"/>
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Rules}"/>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- Hand-picked computers -->
+        <Border Grid.Row="1" Style="{StaticResource Card}" Visibility="{Binding IsStatic, Converter={StaticResource Visible}}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Content="Add from Active Directory..." Command="{Binding AddFromDirectoryCommand}" Margin="0"/>
+                    <TextBlock Text="Computers, one per line. Only computers in the inventory count." VerticalAlignment="Center" Style="{StaticResource MutedText}"/>
+                </DockPanel>
+                <TextBlock DockPanel.Dock="Bottom" Text="{Binding ComputersCount}" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+                <TextBox Style="{StaticResource Code}" Text="{Binding ComputersText, UpdateSourceTrigger=PropertyChanged}"/>
+            </DockPanel>
+        </Border>
+
+        <!-- A folder -->
+        <Border Grid.Row="1" Style="{StaticResource Card}" Visibility="{Binding IsFolder, Converter={StaticResource Visible}}">
+            <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                       Text="A folder holds collections. Its computers are every computer in the collections inside it, so you can deploy to a whole folder at once."/>
+        </Border>
+
+        <!-- Preview -->
+        <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource Card}" Visibility="{Binding IsFolder, Converter={StaticResource Visible}, ConverterParameter=Invert}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Content="Preview" Command="{Binding PreviewCommand}" Margin="0"
+                            ToolTip="Work out which computers this would hold now"/>
+                    <TextBlock Text="Who's in it" Style="{StaticResource H2}" Margin="0" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding PreviewText}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding ProblemsText}" Style="{StaticResource ProblemText}" Margin="0,0,0,6"
+                           Visibility="{Binding HasProblems, Converter={StaticResource Visible}}"/>
+                <ListBox ItemsSource="{Binding PreviewComputers}" BorderThickness="0"/>
+            </DockPanel>
+        </Border>
+
+        <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Cancel" IsCancel="True"/>
+            <Button Style="{StaticResource Primary}" Content="Save" IsDefault="True" Command="{Binding SaveCommand}" Margin="0"/>
+        </StackPanel>
+    </Grid>
+</Window>

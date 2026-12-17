@@ -31,6 +31,7 @@ public sealed class DeployViewModel : DialogViewModel
         Selection.Changed += (_, _) => OnSelectionChanged();
         AddFromFileCommand = new Command(AddFromFile);
         AddFromDirectoryCommand = new Command(AddFromDirectory);
+        AddFromCollectionCommand = new AsyncCommand(AddFromCollectionAsync, () => _session.IsConnected);
         ClearCommand = new Command(() => TargetsText = string.Empty, () => _targetsText.Length > 0);
         DeployCommand = new AsyncCommand(DeployAsync, () => Selection.Count > 0 && Computers.Count > 0 && !HasProblems);
 
@@ -251,6 +252,23 @@ public sealed class DeployViewModel : DialogViewModel
         catch (UnauthorizedAccessException ex)
         {
             _session.Ui.ShowMessage(ex.Message, Title, MessageKind.Error);
+        }
+    }
+
+    /// <summary>Adds the computers in inventory collections (as they are now).</summary>
+    public AsyncCommand AddFromCollectionCommand { get; }
+
+    private async Task AddFromCollectionAsync()
+    {
+        List<CollectionView>? collections = null;
+        if (!await _session.RunAsync("Loading collections", async () => collections = await _session.Server.GetCollectionsAsync().ConfigureAwait(true)).ConfigureAwait(true))
+        {
+            return;
+        }
+        var picker = new CollectionPickerViewModel(_session, collections!);
+        if (_session.Ui.ShowDialog(picker))
+        {
+            AddComputers(picker.Results);
         }
     }
 

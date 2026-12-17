@@ -4,6 +4,7 @@
                     xmlns:p="clr-namespace:OpenDeploy.Presentation;assembly=OpenDeploy.Presentation">
 
     <local:BoolToVisibilityConverter x:Key="Visible"/>
+    <local:JoinConverter x:Key="Join"/>
 
     <!-- OpenDeploy palette: deep indigo sidebar (the logo's tile), indigo accent -->
     <SolidColorBrush x:Key="Accent" Color="#4F46E5"/>
@@ -293,6 +294,16 @@
             <Trigger Property="Text" Value="RebootPending"><Setter Property="Foreground" Value="#2B6CB0"/></Trigger>
             <Trigger Property="Text" Value="Copying files"><Setter Property="Foreground" Value="#2B6CB0"/></Trigger>
             <Trigger Property="Text" Value="Waiting"><Setter Property="Foreground" Value="#2B6CB0"/></Trigger>
+            <Trigger Property="Text" Value="Online"><Setter Property="Foreground" Value="#1C8C4A"/></Trigger>
+            <Trigger Property="Text" Value="Scanning"><Setter Property="Foreground" Value="#2B6CB0"/></Trigger>
+            <Trigger Property="Text" Value="Queued"><Setter Property="Foreground" Value="#2B6CB0"/></Trigger>
+            <Trigger Property="Text" Value="Partly scanned"><Setter Property="Foreground" Value="#B7791F"/></Trigger>
+            <Trigger Property="Text" Value="Scan failed"><Setter Property="Foreground" Value="#C53030"/></Trigger>
+            <Trigger Property="Text" Value="Installed"><Setter Property="Foreground" Value="#1C8C4A"/></Trigger>
+            <Trigger Property="Text" Value="Removed"><Setter Property="Foreground" Value="#9B2C2C"/></Trigger>
+            <Trigger Property="Text" Value="Update installed"><Setter Property="Foreground" Value="#2B6CB0"/></Trigger>
+            <Trigger Property="Text" Value="Administrators"><Setter Property="Foreground" Value="#B7791F"/></Trigger>
+            <Trigger Property="Text" Value="Hardware"><Setter Property="Foreground" Value="#6B46C1"/></Trigger>
         </Style.Triggers>
     </Style>
 

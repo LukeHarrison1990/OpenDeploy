@@ -1,7 +1,5 @@
 using System.IO.Compression;
 using System.Net;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Text;
 using OpenDeploy.Core.Common;
 using OpenDeploy.Core.Library;
@@ -333,23 +331,5 @@ public sealed class WinGetIndexTests : IDisposable
         Assert.Null(store.Installer);
         Assert.Contains("MSIX installers aren't supported yet", store.Problem, StringComparison.Ordinal);
         Assert.DoesNotContain(web.Requests, u => u.Host == "downloads.example.com");
-    }
-}
-
-/// <summary>
-/// The tests read SQLite through WinSqlite, which uses Windows' own winsqlite3.dll. Elsewhere
-/// (on Linux or macOS), point it at the system's SQLite library, which has the same interface.
-/// </summary>
-internal static class SqliteOutsideWindows
-{
-    [ModuleInitializer]
-    internal static void Map()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-        NativeLibrary.SetDllImportResolver(typeof(WinSqlite).Assembly, (name, assembly, path) =>
-            name == "winsqlite3.dll" && (NativeLibrary.TryLoad("libsqlite3.so.0", out var lib) || NativeLibrary.TryLoad("libsqlite3.dylib", out lib)) ? lib : 0);
     }
 }

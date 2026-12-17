@@ -14,6 +14,7 @@
 | 4b. WinGet search | Search every package in WinGet from the console and the command line, from WinGet's own index, which also gives versions without GitHub's request limit | Done |
 | 4c. ZIPs and portable apps | Library packages whose installer is inside a ZIP, and portable apps (installed into Program Files with a Start menu shortcut and a Programs and Features entry) | Done |
 | 4d. Folders | The Packages screen as a tree of folders, like PDQ Deploy: each package in one folder, folders inside folders, drag to move and reorder, deploy a folder; PDQ's nested folders come across as they are; groups from older versions become folders | Done |
+| 4e. Inventory | Like PDQ Inventory, built into the same server and console: agentless scans over `ADMIN$` (hardware, Windows, programs for the computer and each user, updates, drives, network, services, users, security, printers, custom scanners); online checks and scheduled rescans; computers from Active Directory, kept in step; dynamic, static and folder collections with rules, OpenDeploy's own collections, and an "outdated" collection for each package that checks versions; deploying to collections; history of changes; Wake-on-LAN, Remote Desktop and CSV export | Done |
 | 4+. Code signing | Sign the programs and installer, so Windows SmartScreen knows the publisher | Planned |
 | 5. Later | Scheduling and retrying offline computers (with history moving to SQLite), email reports, MSIX installers, then a PXE boot server | Planned |
 

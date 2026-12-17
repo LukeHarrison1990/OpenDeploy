@@ -5,7 +5,7 @@ using OpenDeploy.Core.Packages;
 namespace OpenDeploy.Presentation.Tests;
 
 /// <summary>An in-memory OpenDeploy Server.</summary>
-internal sealed class FakeServer : IOpenDeployServer
+internal sealed partial class FakeServer : IOpenDeployServer
 {
     public bool Down { get; set; }
 
@@ -497,4 +497,8 @@ internal sealed class FakeUi : IUserInterface
     }
 
     public void Open(string pathOrUrl) => Opened.Add(pathOrUrl);
+
+    public List<string> Ran { get; } = [];
+
+    public void Run(string program, string arguments) => Ran.Add($"{program} {arguments}");
 }

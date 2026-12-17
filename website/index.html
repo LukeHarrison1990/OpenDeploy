@@ -108,6 +108,14 @@
             <dd>Keep packages in folders, and folders in folders, as in PDQ Deploy, and drag them where you want them. Deploy a whole folder, such as everything a new starter's PC needs, in order. If one package fails, the rest still run.</dd>
           </div>
           <div>
+            <dt>An inventory, like PDQ Inventory</dt>
+            <dd>Scans every computer without an agent: hardware and serial numbers, Windows version, programs, updates, drives and BitLocker, users, TPM and antivirus. It rescans by itself, adds computers from Active Directory and records what changed.</dd>
+          </div>
+          <div>
+            <dt>Deploy to collections</dt>
+            <dd>Group computers by rules, such as Windows 10, low disk space or has Zoom, and deploy straight to them. Each package that checks versions gets a collection of the computers that need it.</dd>
+          </div>
+          <div>
             <dt>Results you can follow live</dt>
             <dd>Watch each computer as it goes, read each step's output, cancel a deployment, and redeploy to the computers that failed with one click.</dd>
           </div>
@@ -128,6 +136,7 @@
         <div>
           <h2 id="pdq-title">Coming from PDQ Deploy?</h2>
           <p>OpenDeploy works the way you're used to: packages of steps, installers left on a share, deployments pushed over <code>ADMIN$</code>. <strong>From PDQ</strong> reads your packages straight from PDQ Deploy's database, from the free edition or Enterprise, and shows you what it found before anything is imported.</p>
+          <p>And instead of PDQ Inventory, the <strong>Inventory</strong> screen scans your computers, keeps collections up to date, and deploys to them.</p>
           <p><a href="guide/#pdq">Moving from PDQ Deploy, in the user guide</a></p>
         </div>
         <table class="mapping">

@@ -67,6 +67,10 @@ internal sealed class WpfUserInterface : IUserInterface
             ImportViewModel => new ImportWindow(),
             ConnectViewModel => new ConnectWindow(),
             ExportViewModel => new ExportWindow(),
+            AddComputersViewModel => new AddComputersWindow(),
+            CollectionEditorViewModel => new CollectionEditorWindow(),
+            InventorySettingsViewModel => new InventorySettingsWindow(),
+            CollectionPickerViewModel => new CollectionPickerWindow(),
             _ => throw new NotSupportedException($"No window for {dialog.GetType().Name}."),
         };
         window.DataContext = dialog;
@@ -94,6 +98,18 @@ internal sealed class WpfUserInterface : IUserInterface
     }
 
     public void CopyText(string text) => Clipboard.SetText(text);
+
+    public void Run(string program, string arguments)
+    {
+        try
+        {
+            using var _ = Process.Start(new ProcessStartInfo(program, arguments) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            ShowMessage($"Couldn't start {program}: {ex.Message}", "OpenDeploy", MessageKind.Warning);
+        }
+    }
 
     public void Open(string pathOrUrl)
     {

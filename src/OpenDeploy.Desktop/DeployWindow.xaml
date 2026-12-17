@@ -44,6 +44,8 @@
                     <TextBlock DockPanel.Dock="Top" Text="Computers" Style="{StaticResource H2}" Margin="0,0,0,6"/>
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <Button Content="Add from Active Directory..." Command="{Binding AddFromDirectoryCommand}"/>
+                        <Button Content="Add from inventory..." Command="{Binding AddFromCollectionCommand}"
+                                ToolTip="Add the computers in inventory collections, such as 'Chrome' under Outdated software"/>
                         <Button Content="Add from file..." Command="{Binding AddFromFileCommand}"/>
                         <Button Content="Clear" Command="{Binding ClearCommand}" Margin="0"/>
                     </WrapPanel>

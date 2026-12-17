@@ -49,10 +49,29 @@ internal static class Output
               --yes                            Don't ask for confirmation
               --server                         Hand the deployment to the OpenDeploy Server service
                                                (runs as its account, keeps going if you close this)
+              --collection <name>              With --server: also the computers in an inventory collection
           targets [computer...] [--file, --ad-* options]
                                              Preview which computers a set of options selects
           history [--last <n>]               Recent deployments
           history <id> [<computer>]          A deployment's results, or one computer's steps
+
+        Inventory (kept by the OpenDeploy Server)
+          inventory list [--collection <name>]
+                                             Computers, whether they're online, and when they were scanned
+          inventory show <computer>          Everything about one computer, and what changed recently
+          inventory add <computer>... [--file <path>] [--ad-ou|--ad-group|--ad-filter|--ad-all] [--no-scan]
+                                             Add computers (and scan them straight away)
+          inventory remove <computer>... [--yes]
+          inventory scan <computer>... | --collection <name> | --all
+                                             Scan now (a few at a time, in the background)
+          inventory wake <computer>... | --collection <name> | --all
+                                             Send Wake-on-LAN to computers scanned before
+          inventory collections              Collections and how many computers are in each
+          inventory software [text]          Programs across all computers, and their versions
+          inventory changes [<computer>] [--days <n>]
+                                             What was installed, removed or updated (default 7 days)
+          inventory sync                     Add computers from Active Directory now (see the console's settings)
+          inventory status                   Scans running and waiting, last checks
 
         Server
           server status                      Check the OpenDeploy Server service is running

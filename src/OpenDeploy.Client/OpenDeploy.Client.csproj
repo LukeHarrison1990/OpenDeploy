@@ -4,4 +4,7 @@
     <RootNamespace>OpenDeploy.Client</RootNamespace>
     <Description>Talks to the OpenDeploy Server over its local named pipe. Used by the console and the command line.</Description>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenDeploy.Protocol\OpenDeploy.Protocol.csproj" />
+  </ItemGroup>
 </Project>

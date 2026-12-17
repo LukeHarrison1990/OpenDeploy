@@ -1,0 +1,34 @@
+<Window x:Class="OpenDeploy.Desktop.CollectionPickerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add computers from collections" Width="520" Height="560" MinWidth="400" MinHeight="360"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Style="{StaticResource AppWindow}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,10"
+                   Text="Tick the collections whose computers to add. They're added as the collections are now."/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+            <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Muted}" Margin="0,0,6,0"/>
+            <TextBox x:Name="Search" Width="260" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}"/>
+        </StackPanel>
+        <ListBox Grid.Row="2" ItemsSource="{Binding Items}" Margin="0,0,0,10">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel Margin="2,3">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Foreground="{StaticResource Muted}" Margin="12,0,0,0"/>
+                        <CheckBox IsChecked="{Binding IsChecked}" Content="{Binding Path}" Margin="0"/>
+                    </DockPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Cancel" IsCancel="True"/>
+            <Button Style="{StaticResource Primary}" Content="Add" IsDefault="True" Command="{Binding OkCommand}" Margin="0"/>
+        </StackPanel>
+    </Grid>
+</Window>

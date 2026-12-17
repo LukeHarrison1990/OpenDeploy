@@ -45,6 +45,7 @@
         <li><a href="#library">The package library</a></li>
         <li><a href="#deploying">Deploying</a></li>
         <li><a href="#results">Following a deployment</a></li>
+        <li><a href="#inventory">The inventory</a></li>
         <li><a href="#pdq">Moving from PDQ Deploy</a></li>
         <li><a href="#export">Exporting and importing</a></li>
         <li><a href="#command-line">The command line</a></li>
@@ -413,7 +414,7 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
         <ol class="procedure">
           <li>Select one or more packages, or a folder, on the Packages screen, and choose <span class="ui">Deploy</span> (or press <kbd>Ctrl</kbd>+<kbd>D</kbd>).</li>
           <li>Under <span class="ui">What to deploy</span>, check the packages and their order. You can add more, or <span class="ui">Start from a folder</span>. With several packages, choose what happens if one fails on a computer: <span class="ui">carry on with the next one</span>, or <span class="ui">stop there</span>.</li>
-          <li>Add the <span class="ui">Computers</span>: type their names (one per line; commas, spaces and semicolons work too), <span class="ui">Add from file...</span>, or <span class="ui">Add from Active Directory...</span>.</li>
+          <li>Add the <span class="ui">Computers</span>: type their names (one per line; commas, spaces and semicolons work too), <span class="ui">Add from file...</span>, <span class="ui">Add from Active Directory...</span>, or <span class="ui">Add from inventory...</span> for the computers in inventory collections.</li>
           <li>Check the options, then choose <span class="ui">Deploy now</span>.</li>
         </ol>
         <p>The deployment runs on the server, as the deployment account. The Deploy window says which server and account. Closing the console doesn't stop it.</p>
@@ -476,6 +477,61 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
 
         <h3>Notices</h3>
         <p>When a deployment finishes, a notice appears in the console saying how it went, and which packages failed on which computers. <span class="ui">Show details</span> opens it.</p>
+      </section>
+
+      <!-- Inventory -->
+      <section class="chapter" id="inventory">
+        <h2>The inventory</h2>
+        <p>The <span class="ui">Inventory</span> screen keeps track of your computers, as PDQ Inventory does: their hardware, Windows version, programs, Windows updates, drives, network cards, services, users and security settings. The server scans each computer the same way it deploys: it copies the runner over <code>ADMIN$</code>, runs it once as a temporary service, and removes it. Nothing is installed, and nothing extra needs opening in the firewall.</p>
+
+        <h3>Adding computers</h3>
+        <ol class="procedure">
+          <li>On the Inventory screen, choose <span class="ui">Add computers...</span>.</li>
+          <li>Type or paste their names, or use <span class="ui">Add from file...</span> or <span class="ui">Add from Active Directory...</span>.</li>
+          <li>Leave <span class="ui">Scan them now</span> ticked, and choose <span class="ui">Add</span>.</li>
+        </ol>
+        <p>Each computer shows as <em>Queued</em>, then <em>Scanning</em>, then its details appear. The server scans 8 at a time.</p>
+        <p>To keep the inventory in step with Active Directory, open <span class="ui">Settings...</span> &gt; <span class="ui">Active Directory</span> and add an OU, a group or an LDAP filter. The server adds new computers there every 4 hours, or straight away with <span class="ui">Look now</span>. Tick <span class="ui">Remove computers that leave</span> to remove ones that are no longer there.</p>
+
+        <h3>Keeping it up to date</h3>
+        <p>The server checks which computers are online every 10 minutes, and rescans each computer once a day. A computer that was off is scanned when it comes back, if its scan is due. You can change all of this under <span class="ui">Settings...</span> &gt; <span class="ui">Checks and scans</span>, along with how many computers to scan at once and what to scan.</p>
+        <p>If part of a scan fails, for example because WMI is broken on that computer, the computer shows as <span class="status warning">Partly scanned</span>. Point at it to see why. The parts that failed keep what the last scan found.</p>
+
+        <h3>Looking at a computer</h3>
+        <p>Select a computer to see everything about it underneath: a <span class="ui">Summary</span> (Windows, hardware, serial number, drive space, BitLocker, TPM, antivirus and more, with problems picked out), then its <span class="ui">Programs</span>, <span class="ui">Windows updates</span>, <span class="ui">Drives</span>, <span class="ui">Network</span>, <span class="ui">Services</span>, <span class="ui">Users</span> (profiles and local administrators), <span class="ui">Printers and shares</span>, what your custom scanners found, its <span class="ui">Changes</span>, and your <span class="ui">Notes</span>.</p>
+        <p>The buttons above the list work on the selected computers (<kbd>Ctrl</kbd> and <kbd>Shift</kbd> select several): <span class="ui">Scan now</span>, <span class="ui">Deploy...</span>, <span class="ui">Wake</span> (Wake-on-LAN, for computers scanned before), <span class="ui">Remote Desktop</span>, <span class="ui">Open C$</span>, <span class="ui">Manage</span> (Computer Management) and <span class="ui">Remove</span>. Right-click for the same, and to copy names. <span class="ui">Export...</span> saves the list as a CSV file for Excel.</p>
+
+        <h3>Collections</h3>
+        <p>The tree on the left holds collections: sets of computers. Select one to see its computers.</p>
+        <ul>
+          <li><strong>OpenDeploy's own:</strong> All computers; Status (online, offline, never scanned, not scanned for a week, scan problems, restart pending); Windows releases; Hardware (laptops, desktops, virtual machines, servers, low disk space, less than 8 GB of memory); Security (BitLocker off, no TPM 2.0, Secure Boot off, antivirus off or out of date, firewall off). These can't be changed, but <span class="ui">Duplicate...</span> makes your own copy.</li>
+          <li><strong>Outdated software:</strong> one collection for each package that checks the installed version (as library packages do). It holds the computers with an older version than the package's. Select one and choose <span class="ui">Deploy <em>package</em> to these</span> to update them all.</li>
+          <li><strong>Your own</strong>, from the <span class="ui">+</span> button: a collection of computers that match rules, a collection of the computers you've selected, or a folder.</li>
+        </ul>
+
+        <h3>Making a collection with rules</h3>
+        <ol class="procedure">
+          <li>Choose <span class="ui">+</span> &gt; <span class="ui">New collection (rules)...</span> and give it a name.</li>
+          <li>Choose whether computers must match <span class="ui">all</span> or <span class="ui">any</span> of the rules.</li>
+          <li>For each rule, choose what to test, how, and the value. For example: <em>Type (laptop, desktop...)</em> <em>is</em> <code>Laptop</code>; <em>Program</em> <em>is installed</em> <code>Google Chrome</code>, <em>older than</em> <code>131</code>; <em>Free space on the Windows drive</em> <em>is less than</em> <code>20</code> GB. Text can use <code>*</code> for any text.</li>
+          <li>Use <span class="ui">Add a group of rules</span> for rules that match together, such as <em>any</em> of several programs.</li>
+          <li>The right-hand side shows who's in it now; <span class="ui">Preview</span> works it out again. Choose <span class="ui">Save</span>.</li>
+        </ol>
+        <p>Collections update themselves: a computer joins or leaves as its scans change.</p>
+
+        <h3>Deploying to a collection</h3>
+        <p>Select a collection and choose <span class="ui">Deploy to these...</span>, or in the Deploy window use <span class="ui">Add from inventory...</span>. The computers in the collection when you deploy are the ones it goes to. From the command line: <code>opendeploy deploy "7-Zip" --collection "Lab PCs" --server</code>.</p>
+
+        <h3>Software and changes</h3>
+        <p>The <span class="ui">Software</span> tab lists every program across the inventory, how many computers have it and in which versions. Select one to see which computers have it, double-click a computer to go to it, or <span class="ui">Make a collection...</span> of them.</p>
+        <p>The <span class="ui">Changes</span> tab shows what changed over the last few days: programs installed, removed and updated, Windows updates, hardware, and accounts that became local administrators.</p>
+
+        <h3>Custom scanners</h3>
+        <p>Under <span class="ui">Settings...</span> &gt; <span class="ui">Custom scanners</span>, collect something extra on every scan: a registry key or value, a file's version and date, or what a PowerShell script outputs, such as <code>Get-Printer | Select-Object Name, DriverName</code>. The results show on each computer's <span class="ui">Custom</span> tab.</p>
+
+        <div class="note">
+          <p><strong>Personal data.</strong> The inventory records who is signed in to each computer and what each user installed. Keep the history only as long as you need it (<span class="ui">Keep the history of changes for</span>, in the settings), and follow your organisation's policies about telling users.</p>
+        </div>
       </section>
 
       <!-- 10 -->

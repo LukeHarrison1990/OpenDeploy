@@ -71,6 +71,8 @@ static async Task<int> Run(CommandLine cl, CancellationToken ct)
 
         case ("deploy", _) when cl.Flag("server"):
             return await ServerCommands.Deploy(cl, ct).ConfigureAwait(false);
+        case ("inventory", _):
+            return await InventoryCommands.Run(verb, cl, ct).ConfigureAwait(false);
         case ("server", "status"):
             return await ServerCommands.Status(cl, ct).ConfigureAwait(false);
         case ("deploy", _):

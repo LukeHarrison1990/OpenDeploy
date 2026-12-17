@@ -2,11 +2,11 @@
 
 # OpenDeploy
 
-Free, open-source software deployment for Windows networks. Push installers to many computers at once, with no agent to install on them, multi-step packages, conditions, nested packages, and a ready-made package library built on the [WinGet community repository](https://github.com/microsoft/winget-pkgs).
+Free, open-source software deployment and inventory for Windows networks. Push installers to many computers at once, with no agent to install on them, multi-step packages, conditions, nested packages, and a ready-made package library built on the [WinGet community repository](https://github.com/microsoft/winget-pkgs). Keep an inventory of every computer's hardware, Windows and programs, and deploy to collections such as "Chrome older than the version in my package".
 
 **[Website](https://lukeharrison1990.github.io/OpenDeploy/)** and **[user guide](https://lukeharrison1990.github.io/OpenDeploy/guide/)** (also as a [PDF](https://lukeharrison1990.github.io/OpenDeploy/guide/OpenDeploy-User-Guide.pdf)).
 
-> **Status: v0.5, early releases.** Packages and the package editor, package folders, the package library, importing from PDQ Deploy, deploying to computers (by name, from a file or from Active Directory), the background server, the desktop console (on the server or on another computer) and the installer all work. It's early software: try it on a few computers before you rely on it. See the [roadmap](docs/roadmap.md) for what's next.
+> **Status: v0.5, early releases.** Packages and the package editor, package folders, the package library, importing from PDQ Deploy, deploying to computers (by name, from a file or from Active Directory), the inventory, the background server, the desktop console (on the server or on another computer) and the installer all work. It's early software: try it on a few computers before you rely on it. See the [roadmap](docs/roadmap.md) for what's next.
 
 ## What it does
 
@@ -18,6 +18,8 @@ Free, open-source software deployment for Windows networks. Push installers to m
 - **Packages in folders, like PDQ Deploy.** The Packages screen is a tree: folders (and folders inside them) that open to show their packages, each package in one place. Drag to move or reorder. Deploying a folder deploys everything in it, top to bottom (say, everything a new starter's PC needs); if one package fails on a computer the rest still run, and the console tells you which failed where. Or select any packages and deploy them together.
 - **Targets from Active Directory.** Browse the domain's OUs, groups and computers, or search it, and add a whole OU or group at once.
 - **A package library that stays current.** Search every app in the WinGet community repository, pick one, and OpenDeploy downloads the vendor's installer, checks its SHA256 hash, works out the silent switches, and adds a check that skips computers already up to date. Your own changes survive updates.
+- **An inventory, like PDQ Inventory.** Scans every computer the same agentless way (nothing to install): hardware, serial numbers, Windows version, programs for the computer and for each user, Windows updates, drives and BitLocker, network cards, services, local administrators, TPM, Secure Boot, antivirus and more, plus your own registry, file and PowerShell scanners. It checks which computers are online, rescans them daily, adds computers from Active Directory OUs and groups, and records what changed (programs installed, removed and updated, new administrators...). See [inventory.md](docs/inventory.md).
+- **Collections that update themselves.** Group computers by rules (Windows 10, less than 8 GB of memory, BitLocker off, has Zoom...), by hand, or in folders, and deploy straight to them. Every package that checks versions gets its own "outdated" collection: the computers with an older version, ready to update in one click.
 - **Manage it from anywhere.** Run the console on the server, or on any technician's PC: it connects over HTTPS and signs in with your Windows account, so there are no extra passwords.
 - **Plain files you can read.** Each package is a folder with a `package.yaml` and its installers. You can keep them in Git, diff them and edit them by hand.
 
@@ -46,7 +48,7 @@ The installer isn't code-signed yet, so Windows SmartScreen may say it's from an
 
 ## Use it
 
-Import packages from the **Package Library**, deploy them (or a whole folder of them) from **Packages**, and follow each computer's progress in **Deployments**. Deployments run in the server, so closing the console doesn't stop them.
+Import packages from the **Package Library**, deploy them (or a whole folder of them) from **Packages**, and follow each computer's progress in **Deployments**. Deployments run in the server, so closing the console doesn't stop them. Add your computers on the **Inventory** screen (or have them added from Active Directory) to see what's on them and deploy to collections.
 
 **From the command line.** The installer adds `opendeploy` to the path (with the zip, open a terminal in its folder and use `.\opendeploy`):
 
@@ -57,20 +59,23 @@ opendeploy package list
 opendeploy deploy "7-Zip" PC01 PC02 --server
 opendeploy deploy "7-Zip" --ad-group "Finance PCs" --server
 opendeploy history
+opendeploy inventory add --ad-ou "OU=Labs,DC=school,DC=local"
+opendeploy inventory software chrome
+opendeploy deploy "Google Chrome" --collection "Google Chrome" --server
 ```
 
 With `--server`, the server deploys as its own account and the deployment keeps going if you close the terminal. Without it, the command line deploys as you, so you need to be a local administrator on the computers.
 
-Packages are kept in `C:\ProgramData\OpenDeploy\Packages`, and deployment history in `History` beside it. Packages and history from the earlier PowerShell prototype are read as they are. Set `OPENDEPLOY_ROOT` or pass `--root` to use another folder.
+Packages are kept in `C:\ProgramData\OpenDeploy\Packages`, deployment history in `History` beside it, and the inventory in `Inventory.db`. Packages and history from the earlier PowerShell prototype are read as they are. Set `OPENDEPLOY_ROOT` or pass `--root` to use another folder.
 
 ## Repository layout
 
 | Folder | What's in it |
 |---|---|
-| `src/OpenDeploy.Core` | Package format, validation, nested-package expansion and the WinGet package library |
+| `src/OpenDeploy.Core` | Package format, validation, nested-package expansion, the WinGet package library, and the inventory's database and collection rules |
 | `src/OpenDeploy.Engine` | The deploy engine: pushes to computers over `ADMIN$`, follows progress, handles restarts, keeps history |
 | `src/OpenDeploy.Runner` | `ODRunner.exe`, the small native program that runs a package on each target computer |
-| `src/OpenDeploy.Agent` | What the runner does: checks conditions, runs steps, records results |
+| `src/OpenDeploy.Agent` | What the runner does: checks conditions, runs steps, records results; scans the computer for the inventory |
 | `src/OpenDeploy.Protocol` | The job and result files the engine and runner exchange |
 | `src/OpenDeploy.Server` | `opendeploy-server.exe`, the Windows service: runs deployments in the background and serves the console |
 | `src/OpenDeploy.Client` | Talks to the server over its local named pipe, or over HTTPS from another computer; used by the command line and the console |

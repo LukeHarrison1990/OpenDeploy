@@ -69,6 +69,27 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Double-clicking a computer under Software shows it on the Computers tab.</summary>
+    private void InstallRow_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left && _model.Inventory.ShowSoftwareComputerCommand.CanExecute(null))
+        {
+            _model.Inventory.ShowSoftwareComputerCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>The + button above the collections opens its menu.</summary>
+    private void NewCollectionMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { ContextMenu: { } menu } button)
+        {
+            menu.PlacementTarget = button;
+            menu.DataContext = button.DataContext;
+            menu.IsOpen = true;
+        }
+    }
+
     /// <summary>When a deployment finishes and the console isn't in front, flash its taskbar button until it is.</summary>
     private void FlashIfInBackground()
     {

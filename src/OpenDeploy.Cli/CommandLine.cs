@@ -8,7 +8,7 @@ internal sealed class CommandLine
 {
     private static readonly HashSet<string> FlagNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "force", "all", "no-version-check", "keep-files", "yes", "include-disabled", "ad-all", "server",
+        "force", "all", "no-version-check", "keep-files", "yes", "include-disabled", "ad-all", "server", "no-scan",
     };
 
     private readonly List<string> _positionals = [];

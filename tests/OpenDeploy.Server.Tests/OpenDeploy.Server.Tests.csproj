@@ -25,5 +25,6 @@
   <ItemGroup>
     <!-- The simulated computers from the engine tests -->
     <Compile Include="..\OpenDeploy.Engine.Tests\Fakes.cs" Link="Fakes.cs" />
+    <Compile Include="..\OpenDeploy.Engine.Tests\FakeInventorySource.cs" Link="FakeInventorySource.cs" />
   </ItemGroup>
 </Project>
