@@ -20,6 +20,9 @@ public sealed partial class DeploymentManager(
 
     public int RunningCount => _live.Count;
 
+    /// <summary>Raised when a deployment has finished and been saved to history.</summary>
+    public event Action<DeploymentRecord>? Completed;
+
     public DeploymentStarted Start(string packageName, IReadOnlyList<string> targets, DeploymentOptions options) =>
         Start([packageName], null, false, targets, options);
 
@@ -58,6 +61,7 @@ public sealed partial class DeploymentManager(
                 var record = await engine.DeployAsync(expanded, targets, options with { RunId = id }, new SyncProgress(live.Update), live.Cancellation.Token).ConfigureAwait(false);
                 history.Save(record);
                 Log.Finished(log, id[..8], record.Success, record.Failed, record.Offline);
+                Completed?.Invoke(record);
             }
 #pragma warning disable CA1031 // Log anything that escapes, rather than lose it on a background thread.
             catch (Exception ex)

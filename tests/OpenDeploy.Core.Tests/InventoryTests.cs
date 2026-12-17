@@ -326,4 +326,22 @@ public sealed class CollectionTests : IDisposable
         Assert.Equal(("Chrome", "131.0"), (p.Package, p.Version));
         Assert.Equal(["Google Chrome"], p.Patterns);
     }
+
+    [Fact]
+    public void Outdated_software_is_matched_to_the_package_that_installs_it()
+    {
+        var packages = new[] { new VersionCheckedPackage("7-Zip", ["7-Zip*"], "24.09"), new VersionCheckedPackage("Chrome", ["Google Chrome"], "131.0") };
+        var found = OutdatedSoftware.Find(
+        [
+            new InstalledProgram("7-Zip 23.01 (x64)", "23.01", null, null),
+            new InstalledProgram("Google Chrome", "131.0.6778.86", null, null),   // newer: fine
+            new InstalledProgram("Google Chrome", null, null, @"PC\guest"),         // no version: can't tell
+            new InstalledProgram("VLC media player", "3.0.1", null, null),          // no package
+        ], packages);
+
+        var only = Assert.Single(found);
+        Assert.Equal(new OutdatedProgram("7-Zip 23.01 (x64)", "23.01", null, "7-Zip", "24.09"), only);
+        Assert.Equal("Chrome", OutdatedSoftware.PackageFor("google chrome", packages)?.Package);
+        Assert.Null(OutdatedSoftware.PackageFor("Firefox", packages));
+    }
 }

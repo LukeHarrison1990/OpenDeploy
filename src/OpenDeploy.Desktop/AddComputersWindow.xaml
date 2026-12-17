@@ -12,18 +12,24 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,10"
-                   Text="Type or paste computer names, one per line, or add them from a file or Active Directory. To add a whole OU or group, and keep adding new computers there, use the inventory settings."/>
+                   Text="Type or paste computer names, one per line, or add them from a file or Active Directory. Computers added from an OU or group can keep coming: new ones there are added by themselves."/>
         <WrapPanel Grid.Row="1" Margin="0,0,0,8">
             <Button Content="Add from Active Directory..." Command="{Binding AddFromDirectoryCommand}"/>
             <Button Content="Add from file..." Command="{Binding AddFromFileCommand}" Margin="0"/>
         </WrapPanel>
         <TextBox x:Name="Names" Grid.Row="2" Style="{StaticResource Code}" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
                  ToolTip="One computer per line. Commas, spaces and semicolons also separate names."/>
-        <DockPanel Grid.Row="3" Margin="0,6,0,10">
-            <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource MutedText}"/>
-            <CheckBox Content="Scan them now" IsChecked="{Binding ScanNow}"
-                      ToolTip="Scan each new computer straight away (a few at a time). Otherwise they're scanned at the next scheduled scan."/>
-        </DockPanel>
+        <StackPanel Grid.Row="3" Margin="0,6,0,10">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource MutedText}"/>
+                <CheckBox Content="Scan them now" IsChecked="{Binding ScanNow}"
+                          ToolTip="Scan each new computer straight away (a few at a time). Otherwise they're scanned at the next scheduled scan."/>
+            </DockPanel>
+            <CheckBox IsChecked="{Binding KeepAdding}" Margin="0,6,0,0" Visibility="{Binding CanKeepAdding, Converter={StaticResource Visible}}"
+                      ToolTip="Saved in the inventory settings, under Active Directory: the server looks there every few hours and adds new computers.">
+                <TextBlock Text="{Binding KeepAddingText}" TextWrapping="Wrap"/>
+            </CheckBox>
+        </StackPanel>
         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Cancel" IsCancel="True"/>
             <Button Style="{StaticResource Primary}" Content="Add" IsDefault="True" Command="{Binding AddCommand}" Margin="0"/>

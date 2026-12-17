@@ -360,4 +360,122 @@ public sealed class InventoryScreenTests
 
         Assert.Equal(["LAB-02", "OFFICE-PC"], deploy.Computers);
     }
+
+    [Fact]
+    public async Task Shows_whether_computers_come_from_Active_Directory_by_themselves()
+    {
+        await OpenAsync();
+        Assert.Equal("New computers aren't added from Active Directory automatically.", Inventory.DirectoryText);
+        Assert.Equal("Set up...", Inventory.DirectoryButtonText);
+
+        _ui.OnDialog = d =>
+        {
+            var settings = (InventorySettingsViewModel)d;
+            Assert.Equal(InventorySettingsViewModel.ActiveDirectoryTab, settings.SelectedTab);   // opens where it's set up
+            settings.AddDirectoryCommand.Execute(null);
+            settings.Directory[0].SearchBase = "OU=Labs,DC=school,DC=local";
+            settings.SaveCommand.ExecuteAsync().GetAwaiter().GetResult();
+            return true;
+        };
+        await Inventory.SetUpDirectoryCommand.ExecuteAsync();
+
+        Assert.Equal("New computers are added from OU=Labs,DC=school,DC=local in Active Directory every 4 hours.", Inventory.DirectoryText);
+        Assert.Equal("Change...", Inventory.DirectoryButtonText);
+    }
+
+    [Fact]
+    public async Task Adding_from_an_OU_or_group_can_keep_adding_new_computers()
+    {
+        await OpenAsync();
+        _ui.OnDialog = d =>
+        {
+            if (d is DirectoryPickerViewModel ad)
+            {
+                ad.Loaded.GetAwaiter().GetResult();
+                ad.Roots[0].Children.Single(c => c.Name == "Lab PCs").IsSelected = true;
+                ad.AddCommand.ExecuteAsync().GetAwaiter().GetResult();
+                ad.OkCommand.Execute(null);
+                return false;
+            }
+            var add = (AddComputersViewModel)d;
+            Assert.False(add.CanKeepAdding);
+            add.AddFromDirectoryCommand.Execute(null);
+            Assert.True(add.CanKeepAdding);
+            Assert.True(add.KeepAdding);
+            Assert.Equal("Keep adding new computers from the group Lab PCs automatically", add.KeepAddingText);
+            add.AddCommand.ExecuteAsync().GetAwaiter().GetResult();
+            return false;
+        };
+
+        await Inventory.AddCommand.ExecuteAsync();
+
+        var sync = Assert.Single(_server.InventorySettings.ActiveDirectory);
+        Assert.Equal("CN=Lab PCs,OU=Groups,DC=contoso,DC=com", sync.Group);
+        Assert.EndsWith("New computers in Active Directory there will be added by themselves.", _main.Session.StatusText, StringComparison.Ordinal);
+        Assert.Contains("group CN=Lab PCs", Inventory.DirectoryText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Out_of_date_software_is_shown_and_can_be_updated()
+    {
+        _server.AddComputer("LAB-03", software: [new SoftwareItem { Name = "Google Chrome", Version = "129.0" }, new SoftwareItem { Name = "VLC", Version = "3.0" }]);
+        await OpenAsync();
+
+        // In the list...
+        Assert.Equal("1 out of date", Inventory.Computers.Single(c => c.Name == "LAB-02").Updates);
+        Assert.Equal(string.Empty, Inventory.Computers.Single(c => c.Name == "LAB-01").Updates);
+
+        // ...on the computer...
+        Inventory.Selected = Inventory.Computers.Single(c => c.Name == "LAB-03");
+        Assert.True(Inventory.HasUpdates);
+        Assert.Equal("1 program is out of date: Google Chrome 129.0 (package has 131.0)", Inventory.UpdatesText);
+        Assert.Equal("Update to 131.0 (Chrome)", Inventory.SoftwareRows.Single(r => r.Name == "Google Chrome").Update);
+        Assert.Equal(string.Empty, Inventory.SoftwareRows.Single(r => r.Name == "VLC").Update);
+        DeployViewModel? deploy = null;
+        _ui.OnDialog = d =>
+        {
+            deploy = d as DeployViewModel;
+            return false;
+        };
+        await Inventory.UpdateComputerCommand.ExecuteAsync();
+        Assert.Equal(["Chrome"], deploy!.Selection.Names);
+        Assert.Equal(["LAB-03"], deploy.Computers);
+
+        // ...on the Updates tab...
+        Inventory.TabIndex = (int)InventoryTab.Updates;
+        var chrome = Assert.Single(Inventory.UpdatesNeeded);
+        Assert.Same(chrome, Inventory.SelectedUpdate);
+        Assert.Equal(["LAB-02", "LAB-03"], Inventory.UpdateComputers.Select(c => c.Computer).Order());
+        Assert.Equal("2 computers with Google Chrome older than 131.0", Inventory.UpdateTitle);
+        await Inventory.UpdatePackageCommand.ExecuteAsync();
+        Assert.Equal(["LAB-02", "LAB-03"], deploy!.Computers.Order());
+
+        // ...and on the Software tab.
+        Inventory.TabIndex = (int)InventoryTab.Software;
+        Inventory.SelectedSoftware = Inventory.Software.Single(s => s.Name == "Google Chrome");
+        Assert.Equal("Update 2 computers with Chrome", Inventory.UpdateSoftwareText);
+        Assert.True(Inventory.UpdateSoftwareCommand.CanExecute(null));
+        Inventory.SelectedSoftware = Inventory.Software.Single(s => s.Name == "VLC");
+        Assert.False(Inventory.UpdateSoftwareCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Update_everything_starts_a_deployment_per_package_after_asking()
+    {
+        _server.Packages.Add(new PackageSummary("Chrome", "131.0", 1, "winget", "Google.Chrome", "Web browser", @"C:\p\Chrome"));
+        await OpenAsync();
+        Inventory.TabIndex = (int)InventoryTab.Updates;
+
+        _ui.Answer = false;
+        await Inventory.UpdateEverythingCommand.ExecuteAsync();
+        Assert.Empty(_server.Started);
+
+        _ui.Answer = true;
+        await Inventory.UpdateEverythingCommand.ExecuteAsync();
+        var started = Assert.Single(_server.Started);
+        Assert.Equal("Chrome", started.Package);
+        Assert.Equal(["LAB-02"], started.Targets.Computers);
+        Assert.Contains("Chrome 131.0 to 1 computer", _ui.Questions[^1], StringComparison.Ordinal);
+        Assert.Equal(Screen.Deployments, _main.Screen);
+    }
 }

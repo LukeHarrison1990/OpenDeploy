@@ -26,6 +26,15 @@ public sealed class MainViewModel : ObservableObject
         Library = new LibraryViewModel(session, RefreshPackagesAsync);
         Deployments = new DeploymentsViewModel(session, DeployAsync);
         Inventory = new InventoryViewModel(session, DeployAsync);
+        Inventory.DeploymentsStarted += async (_, _) =>
+        {
+            Screen = Screen.Deployments;
+            await Session.RunQuietlyAsync(async () =>
+            {
+                Session.Status = await Session.Server.GetStatusAsync().ConfigureAwait(true);
+                await Deployments.LoadAsync().ConfigureAwait(true);
+            }).ConfigureAwait(true);
+        };
         Updates = new UpdatesViewModel(session);
         RefreshCommand = new AsyncCommand(RefreshAsync);
         DeployCommand = new AsyncCommand(() => _screen == Screen.Packages && Packages.Selected is not null

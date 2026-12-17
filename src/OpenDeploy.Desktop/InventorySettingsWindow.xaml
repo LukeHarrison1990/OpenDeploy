@@ -8,7 +8,7 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <TabControl>
+        <TabControl SelectedIndex="{Binding SelectedTab}">
 
             <!-- When -->
             <TabItem Header="Checks and scans">

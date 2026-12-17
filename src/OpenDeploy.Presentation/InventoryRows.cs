@@ -46,6 +46,9 @@ public sealed class ComputerRow(ComputerView view) : ObservableObject, ISelectab
     /// <summary>For sorting by free space.</summary>
     public long FreeBytes => View.Facts?.SystemDriveFree ?? 0;
 
+    /// <summary>"2 out of date" when packages would update some of its programs.</summary>
+    public string Updates => View.Outdated > 0 ? $"{View.Outdated} out of date" : string.Empty;
+
     public string LastScanText => View.LastScan is { } t ? Format.When(t) : "Never";
 
     /// <summary>For sorting by when it was last scanned.</summary>

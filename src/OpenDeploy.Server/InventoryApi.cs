@@ -15,14 +15,18 @@ internal static class InventoryApi
 
         api.MapGet("/computers", (string? collection, InventoryService inventory) =>
         {
-            var computers = inventory.Database.Computers();
+            var subjects = inventory.Database.Subjects();
             if (!string.IsNullOrWhiteSpace(collection))
             {
                 var members = inventory.ComputersIn([collection]).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                computers = [.. computers.Where(c => members.Contains(c.Name))];
+                subjects = [.. subjects.Where(s => members.Contains(s.Computer.Name))];
             }
-            return computers.Select(inventory.View);
+            var packages = inventory.VersionCheckedPackages();
+            return subjects.Select(s => inventory.View(s.Computer,
+                OutdatedSoftware.Find(s.Software, packages).Select(o => o.Package).Distinct(StringComparer.OrdinalIgnoreCase).Count()));
         });
+
+        api.MapGet("/updates", (InventoryService inventory) => inventory.UpdatesNeeded());
 
         api.MapGet("/computers/{name}", (string name, InventoryService inventory) =>
         {
@@ -43,11 +47,15 @@ internal static class InventoryApi
                     // A broken collection: shown with its problem in the list.
                 }
             }
+            var report = inventory.Database.Report(record.Name);
+            var outdated = report is null ? [] : OutdatedSoftware.Find(
+                report.Software.Select(s => new InstalledProgram(s.Name, s.Version, s.Publisher, s.User)), inventory.VersionCheckedPackages());
             return new ComputerDetailView(
-                inventory.View(record),
-                inventory.Database.Report(record.Name),
+                inventory.View(record, outdated.Select(o => o.Package).Distinct(StringComparer.OrdinalIgnoreCase).Count()),
+                report,
                 [.. inventory.Database.Changes(record.Name, null, 200).Select(Change)],
-                [.. collections.Order(StringComparer.OrdinalIgnoreCase)]);
+                [.. collections.Order(StringComparer.OrdinalIgnoreCase)],
+                [.. outdated.Select(o => new OutdatedView(o.Program, o.Installed, o.User, o.Package, o.PackageVersion))]);
         });
 
         api.MapPost("/computers", (AddComputersRequest request, InventoryService inventory) =>
@@ -163,7 +171,29 @@ internal static class InventoryApi
             [.. Operators.For(f.Type).Select(o => new OperatorView(o, Operators.Labels[o], !Operators.TakesNoValue(o)))])));
 
         api.MapGet("/software", (string? q, int? max, InventoryService inventory) =>
-            inventory.Database.Software(q, Math.Clamp(max ?? 2000, 1, 10000)).Select(s => new SoftwareView(s.Name, s.Publisher, s.Computers, s.Versions)));
+        {
+            var packages = inventory.VersionCheckedPackages();
+            // How many computers have each program older than its package's version.
+            var outdated = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var subject in inventory.Database.Subjects())
+            {
+                foreach (var o in OutdatedSoftware.Find(subject.Software, packages))
+                {
+                    if (!outdated.TryGetValue(o.Program, out var set))
+                    {
+                        set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        outdated[o.Program] = set;
+                    }
+                    set.Add(subject.Computer.Name);
+                }
+            }
+            return inventory.Database.Software(q, Math.Clamp(max ?? 2000, 1, 10000)).Select(s =>
+            {
+                var package = OutdatedSoftware.PackageFor(s.Name, packages);
+                return new SoftwareView(s.Name, s.Publisher, s.Computers, s.Versions, package?.Package, package?.Version,
+                    outdated.GetValueOrDefault(s.Name)?.Count ?? 0);
+            });
+        });
 
         api.MapGet("/software/installs", (string name, string? version, InventoryService inventory) =>
             inventory.Database.Installs(name, version).Select(i => new SoftwareInstallView(i.Computer, i.Name, i.Version, i.User)));

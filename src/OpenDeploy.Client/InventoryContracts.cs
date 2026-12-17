@@ -6,7 +6,8 @@ namespace OpenDeploy.Client;
 
 /// <summary>
 /// A computer in the inventory. Activity is Queued or Scanning while a scan is waiting or
-/// running. Facts come from the last scan (null if never scanned).
+/// running. Facts come from the last scan (null if never scanned). Outdated: how many of its
+/// programs are older than the packages that install them.
 /// </summary>
 public sealed record ComputerView(
     string Name,
@@ -20,10 +21,27 @@ public sealed record ComputerView(
     string? Source,
     DateTimeOffset Added,
     string? Notes,
-    ComputerFacts? Facts);
+    ComputerFacts? Facts,
+    int Outdated = 0);
 
 /// <summary>Everything about one computer: its last full scan, recent changes and the collections it's in.</summary>
-public sealed record ComputerDetailView(ComputerView Computer, InventoryReport? Report, IReadOnlyList<ChangeView> Changes, IReadOnlyList<string> Collections);
+public sealed record ComputerDetailView(
+    ComputerView Computer,
+    InventoryReport? Report,
+    IReadOnlyList<ChangeView> Changes,
+    IReadOnlyList<string> Collections,
+    IReadOnlyList<OutdatedView>? Outdated = null);
+
+/// <summary>A program older than the version its package installs.</summary>
+public sealed record OutdatedView(string Program, string? Installed, string? User, string Package, string PackageVersion);
+
+/// <summary>
+/// A package that would update computers: the programs it covers, its version, and the computers
+/// with an older version installed.
+/// </summary>
+public sealed record UpdateNeededView(string Package, string PackageVersion, IReadOnlyList<string> Programs, IReadOnlyList<OutdatedComputerView> Computers);
+
+public sealed record OutdatedComputerView(string Computer, string Program, string? Installed, bool? Online);
 
 public sealed record ChangeView(string Computer, DateTimeOffset Time, string Kind, string Item, string? Detail);
 
@@ -66,7 +84,12 @@ public sealed record InventoryStatus(
     string? SyncProblem,
     bool CanScan);
 
-public sealed record SoftwareView(string Name, string? Publisher, int Computers, IReadOnlyList<string> Versions);
+/// <summary>
+/// A program across the inventory. Package: the package that installs it (if one checks versions);
+/// Outdated: how many computers have an older version than the package's.
+/// </summary>
+public sealed record SoftwareView(string Name, string? Publisher, int Computers, IReadOnlyList<string> Versions,
+    string? Package = null, string? PackageVersion = null, int Outdated = 0);
 
 public sealed record SoftwareInstallView(string Computer, string Name, string? Version, string? User);
 

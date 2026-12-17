@@ -17,6 +17,7 @@ public sealed class InventorySettingsViewModel : DialogViewModel
     private string _keepDays;
     private string _syncEvery;
     private string _syncResult = string.Empty;
+    private int _selectedTab;
 
     public InventorySettingsViewModel(Session session, InventorySettings settings)
     {
@@ -48,6 +49,15 @@ public sealed class InventorySettingsViewModel : DialogViewModel
     }
 
     public override string Title => "Inventory settings";
+
+    public const int ActiveDirectoryTab = 2;
+
+    /// <summary>The tab showing (0 checks and scans, 1 custom scanners, 2 Active Directory).</summary>
+    public int SelectedTab
+    {
+        get => _selectedTab;
+        set => Set(ref _selectedTab, value);
+    }
 
     private static string Text(int n) => n.ToString(CultureInfo.CurrentCulture);
 

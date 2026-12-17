@@ -133,4 +133,7 @@ public interface IOpenDeployServer
     Task<Protocol.InventorySettings> SaveInventorySettingsAsync(Protocol.InventorySettings settings, CancellationToken ct = default);
 
     Task<SyncResult> SyncActiveDirectoryAsync(CancellationToken ct = default);
+
+    /// <summary>Packages that would update computers with older versions of their programs, most computers first.</summary>
+    Task<List<UpdateNeededView>> GetUpdatesNeededAsync(CancellationToken ct = default);
 }

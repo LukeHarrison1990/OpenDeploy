@@ -491,7 +491,7 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
           <li>Leave <span class="ui">Scan them now</span> ticked, and choose <span class="ui">Add</span>.</li>
         </ol>
         <p>Each computer shows as <em>Queued</em>, then <em>Scanning</em>, then its details appear. The server scans 8 at a time.</p>
-        <p>To keep the inventory in step with Active Directory, open <span class="ui">Settings...</span> &gt; <span class="ui">Active Directory</span> and add an OU, a group or an LDAP filter. The server adds new computers there every 4 hours, or straight away with <span class="ui">Look now</span>. Tick <span class="ui">Remove computers that leave</span> to remove ones that are no longer there.</p>
+        <p>To keep the inventory in step with Active Directory, choose <span class="ui">Set up...</span> beside the line under the Inventory heading that says whether new computers are added automatically. Add an OU, a group or an LDAP filter. The server adds new computers there every 4 hours, or straight away with <span class="ui">Look now</span>. Tick <span class="ui">Remove computers that leave</span> to remove ones that are no longer there. When you add computers from an OU or group in <span class="ui">Add computers...</span>, the <span class="ui">Keep adding new computers from ... automatically</span> box does the same for you.</p>
 
         <h3>Keeping it up to date</h3>
         <p>The server checks which computers are online every 10 minutes, and rescans each computer once a day. A computer that was off is scanned when it comes back, if its scan is due. You can change all of this under <span class="ui">Settings...</span> &gt; <span class="ui">Checks and scans</span>, along with how many computers to scan at once and what to scan.</p>
@@ -521,6 +521,10 @@ msiexec /i OpenDeploy-0.1.1.msi /qn ADDLOCAL=Console CONSOLESERVER=deploy01</cod
 
         <h3>Deploying to a collection</h3>
         <p>Select a collection and choose <span class="ui">Deploy to these...</span>, or in the Deploy window use <span class="ui">Add from inventory...</span>. The computers in the collection when you deploy are the ones it goes to. From the command line: <code>opendeploy deploy "7-Zip" --collection "Lab PCs" --server</code>.</p>
+
+        <h3>Out-of-date software</h3>
+        <p>A program is out of date when one of your packages installs a newer version of it (library packages always know which program and version they install). The computer list's <span class="ui">Updates</span> column counts them, and a computer's details list them with <span class="ui">Update this computer...</span>.</p>
+        <p>The <span class="ui">Updates</span> tab lists each package that would update computers, and which computers. <span class="ui">Update these...</span> opens the Deploy window for one package; <span class="ui">Update everything...</span> asks first, then starts a deployment for each package. Computers are rescanned when a deployment finishes, so they drop off as they're updated. To go to the newest version, update the package from the library first.</p>
 
         <h3>Software and changes</h3>
         <p>The <span class="ui">Software</span> tab lists every program across the inventory, how many computers have it and in which versions. Select one to see which computers have it, double-click a computer to go to it, or <span class="ui">Make a collection...</span> of them.</p>

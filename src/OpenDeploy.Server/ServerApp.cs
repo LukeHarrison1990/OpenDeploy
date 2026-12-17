@@ -182,6 +182,19 @@ public static partial class ServerApp
         }
         Api.Map(app, runners, directory);
         InventoryApi.Map(app);
+        // Computers in the inventory are rescanned after a deployment, so they show what's on them now.
+        var inventoryService = app.Services.GetRequiredService<InventoryService>();
+        app.Services.GetRequiredService<DeploymentManager>().Completed += record =>
+        {
+            try
+            {
+                inventoryService.AfterDeployment(record);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+            {
+                // The server is stopping, or can't scan: the next scheduled scan catches up.
+            }
+        };
         app.Lifetime.ApplicationStopping.Register(() =>
             app.Services.GetRequiredService<DeploymentManager>().StopAllAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult());
         return app;

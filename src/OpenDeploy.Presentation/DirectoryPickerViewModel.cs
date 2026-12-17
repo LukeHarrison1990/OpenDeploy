@@ -27,7 +27,7 @@ public sealed class DirectoryPickerViewModel : DialogViewModel
         ClearSearchCommand = new Command(() => SearchText = string.Empty, () => IsSearching);
         AddFilterCommand = new AsyncCommand(AddFilterAsync, () => _filter.Trim().Length > 0);
         RemoveCommand = new Command(Remove, () => Chosen.Any(c => c.IsSelected));
-        ClearCommand = new Command(() => { Chosen.Clear(); Refresh(); }, () => Chosen.Count > 0);
+        ClearCommand = new Command(() => { Chosen.Clear(); Sources.Clear(); Refresh(); }, () => Chosen.Count > 0);
         OkCommand = new Command(() => Close(true), () => Chosen.Count > 0);
         _ = LoadAsync();
     }
@@ -42,6 +42,12 @@ public sealed class DirectoryPickerViewModel : DialogViewModel
 
     /// <summary>The computer names chosen, for the Deploy dialog.</summary>
     public IReadOnlyList<string> Results => [.. Chosen.Select(c => c.Name)];
+
+    /// <summary>
+    /// The OUs, containers, groups and filters computers were added from (not single computers),
+    /// so the inventory can keep adding new computers from the same places.
+    /// </summary>
+    public List<OpenDeploy.Protocol.DirectorySync> Sources { get; } = [];
 
     /// <summary>The item last clicked: the current search result, or the current tree item.</summary>
     public DirectoryNode? Current => IsSearching ? _selectedResult : _current;
@@ -299,6 +305,16 @@ public sealed class DirectoryPickerViewModel : DialogViewModel
             return;
         }
         var added = AddNames(names);
+        foreach (var n in nodes.Where(n => n.Item.Kind != "Computer"))
+        {
+            var source = n.Item.Kind == "Group"
+                ? new OpenDeploy.Protocol.DirectorySync { Group = n.Item.DistinguishedName, IncludeDisabled = _includeDisabled }
+                : new OpenDeploy.Protocol.DirectorySync { SearchBase = n.Item.DistinguishedName, IncludeDisabled = _includeDisabled };
+            if (!Sources.Any(x => x.Describe().Equals(source.Describe(), StringComparison.OrdinalIgnoreCase)))
+            {
+                Sources.Add(source);
+            }
+        }
         if (nodes.Count > 1)
         {
             Message = names.Count == 0 ? $"There are no {(_includeDisabled ? string.Empty : "enabled ")}computers in those {nodes.Count} items."
@@ -319,6 +335,7 @@ public sealed class DirectoryPickerViewModel : DialogViewModel
         if (names is not null)
         {
             var added = AddNames(names);
+            Sources.Add(new OpenDeploy.Protocol.DirectorySync { Filter = _filter.Trim(), IncludeDisabled = _includeDisabled });
             Message = $"The filter matched {Format.Count(names.Count, "computer")}; {added} added.";
         }
     }

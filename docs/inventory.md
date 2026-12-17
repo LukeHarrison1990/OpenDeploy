@@ -46,7 +46,7 @@ A scan that fails is retried after an hour, or sooner if the computer comes back
 ### Adding computers
 
 - **By hand:** in the console, under **Add computers**, type or paste names, add them from a file, or pick them from Active Directory. From the command line, use `opendeploy inventory add PC01 PC02`, `--file computers.txt`, or `--ad-ou`, `--ad-group` or `--ad-filter`.
-- **From Active Directory, automatically:** under **Settings** > **Active Directory**, add an OU, a group, an LDAP filter, or a mix of them. A computer must match everything you give. The server looks there every 4 hours, adds new computers and scans them. With **Remove computers that leave** ticked, computers this source added are removed when they're no longer there. **Look now** does it straight away.
+- **From Active Directory, automatically:** the Inventory screen says under its title whether this is on; choose **Set up...** (or **Change...**). Or, when you add computers from an OU or group in **Add computers**, leave **Keep adding new computers from ... automatically** ticked. In the settings, under **Active Directory**, you can add an OU, a group, an LDAP filter, or a mix of them. A computer must match everything you give. The server looks there every 4 hours, adds new computers and scans them. With **Remove computers that leave** ticked, computers this source added are removed when they're no longer there. **Look now** does it straight away.
 
 ## Collections
 
@@ -91,6 +91,18 @@ Packages from the package library check the installed version before they run: t
 For every package with such a condition, OpenDeploy makes a collection under **Outdated software**. It holds the computers that have the program installed at an older version than the package's. When you update a package from the library, its collection follows the new version straight away.
 
 Select one, choose **Deploy Chrome to these**, and the Deploy window opens with that package and those computers. Computers that are already up to date drop out of the collection after their next scan.
+
+## Out-of-date software
+
+A program is out of date when one of your packages installs a newer version of it. Packages know which program and version they install from their **Installed application** condition, which library packages always have. Programs without such a package aren't counted.
+
+- The computer list's **Updates** column says how many of each computer's programs are out of date.
+- A computer's details show which ones, with **Update this computer...**, which opens the Deploy window with the packages that update them. The **Programs** tab marks each one with the version it would go to.
+- The **Updates** tab lists every package that would update computers, and which computers. **Update these...** opens the Deploy window for one package. **Update everything...** asks first, then starts one deployment per package, each to the computers it would update.
+- On the **Software** tab, the **Package** and **Out of date** columns show the same for each program, and **Update N computers with ...** deploys it.
+- `opendeploy inventory updates` lists them from the command line.
+
+After a deployment, the server rescans the computers it worked on, so they drop off the list as they're updated. To get the newest version first, update the package from the library (**Package Library** > **Check for updates**); the out-of-date lists follow the package's new version straight away.
 
 ## Deploying to collections
 
@@ -169,6 +181,7 @@ Back up the data folder to keep it. The database is fine for a few thousand comp
 | `GET /api/inventory/fields` | The fields rules can test, and their operators |
 | `GET /api/inventory/software?q=` | Programs across the inventory, with how many computers have each and which versions |
 | `GET /api/inventory/software/installs?name=&version=` | The computers with a program |
+| `GET /api/inventory/updates` | Packages that would update computers, and which computers |
 | `GET /api/inventory/changes?computer=&days=` | Changes, newest first |
 | `GET /api/inventory/settings`, `PUT` | The inventory settings |
 | `POST /api/inventory/sync` | Looks in Active Directory now |
@@ -183,6 +196,7 @@ opendeploy inventory scan --collection "Never scanned"
 opendeploy inventory wake --collection "Lab PCs"
 opendeploy inventory collections
 opendeploy inventory software chrome
+opendeploy inventory updates
 opendeploy inventory changes PC01 --days 30
 opendeploy inventory sync
 opendeploy deploy "Google Chrome" --collection "Chrome" --server

@@ -210,6 +210,52 @@ public sealed class InventoryServerTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task Out_of_date_software_is_found_and_rescanned_after_updating()
+    {
+        var p = Repo().Create("Chrome");
+        p.Definition.Conditions.Add(new Condition { Type = ConditionTypes.Application, Name = ["Google Chrome*"], State = "NotInstalledOrOlder", Version = "132.0" });
+        p.Definition.Steps.Add(new PackageStep { Name = "Install", Type = StepTypes.Command, Command = "echo" });
+        PackageRepository.Save(p.Directory, p.Definition);
+        Host("NEWER").Inventory.Software[0].Version = "133.0";
+        Host("OLDER").Inventory.Software.Add(new SoftwareItem { Name = "Google Chrome", Version = "120.0", User = @"SCHOOL\jsmith" });
+        await Client.AddComputersAsync(new AddComputersRequest(["OLDER", "NEWER"]));
+        await WaitForScan("OLDER");
+        await WaitForScan("NEWER");
+
+        var computers = await Client.GetComputersAsync();
+        Assert.Equal((1, 0), (computers.Single(c => c.Name == "OLDER").Outdated, computers.Single(c => c.Name == "NEWER").Outdated));
+
+        var detail = await Client.GetComputerAsync("OLDER");
+        Assert.Equal(2, detail.Outdated!.Count);   // for the computer, and for one user
+        Assert.All(detail.Outdated, o => Assert.Equal(("Chrome", "132.0"), (o.Package, o.PackageVersion)));
+
+        var update = Assert.Single(await Client.GetUpdatesNeededAsync());
+        Assert.Equal(("Chrome", "132.0"), (update.Package, update.PackageVersion));
+        var older = Assert.Single(update.Computers);
+        Assert.Equal(("OLDER", "120.0"), (older.Computer, older.Installed));   // counted once, at its oldest
+
+        var software = Assert.Single(await Client.GetSoftwareAsync("chrome"));
+        Assert.Equal(("Chrome", "132.0", 1), (software.Package, software.PackageVersion, software.Outdated));
+
+        // Deploying the package rescans the computers it worked on.
+        Host("OLDER").Inventory.Software.Clear();
+        Host("OLDER").Inventory.Software.Add(new SoftwareItem { Name = "Google Chrome", Version = "132.0" });
+        var scansBefore = Host("OLDER").Scans;
+        var started = await Client.StartDeploymentAsync(new DeploymentRequest("Chrome", new TargetQuery(["OLDER"])));
+        for (var i = 0; i < 500 && (await Client.GetDeploymentAsync(started.Id)).Summary.State != DeploymentStates.Completed; i++)
+        {
+            await Task.Delay(20);
+        }
+        for (var i = 0; i < 500 && Host("OLDER").Scans == scansBefore; i++)
+        {
+            await Task.Delay(20);
+        }
+        await Inventory.WaitForScansAsync(TimeSpan.FromSeconds(10));
+        Assert.Empty(await Client.GetUpdatesNeededAsync());
+        Assert.Equal(0, (await Client.GetComputersAsync()).Single(c => c.Name == "OLDER").Outdated);
+    }
+
+    [Fact]
     public async Task Settings_are_checked_and_kept()
     {
         var settings = await Client.GetInventorySettingsAsync();

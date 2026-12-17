@@ -368,6 +368,8 @@ public sealed class ServerClient : IOpenDeployServer, IDisposable
 
     public Task<SyncResult> SyncActiveDirectoryAsync(CancellationToken ct = default) => Post<SyncResult>(Inventory + "sync", new { }, ct);
 
+    public Task<List<UpdateNeededView>> GetUpdatesNeededAsync(CancellationToken ct = default) => Get<List<UpdateNeededView>>(Inventory + "updates", ct);
+
     private async Task<T> Get<T>(string path, CancellationToken ct)
     {
         using var timeout = Timed(ct);

@@ -48,6 +48,20 @@ internal sealed partial class FakeServer
         return view;
     }
 
+    public static readonly VersionCheckedPackage Chrome = new("Chrome", ["Google Chrome"], "131.0");
+
+    private IReadOnlyList<OutdatedProgram> OutdatedOn(string computer) => Reports.TryGetValue(computer, out var r)
+        ? OutdatedSoftware.Find(r.Software.Select(s => new InstalledProgram(s.Name, s.Version, s.Publisher, s.User)), [Chrome])
+        : [];
+
+    private ComputerView WithOutdated(ComputerView c) => c with { Outdated = OutdatedOn(c.Name).Count };
+
+    public Task<List<UpdateNeededView>> GetUpdatesNeededAsync(CancellationToken ct = default)
+    {
+        var computers = InventoryComputers.SelectMany(c => OutdatedOn(c.Name).Select(o => new OutdatedComputerView(c.Name, o.Program, o.Installed, c.Online))).ToList();
+        return Reply(computers.Count == 0 ? new List<UpdateNeededView>() : [new UpdateNeededView("Chrome", "131.0", ["Google Chrome"], computers)]);
+    }
+
     private CollectionEvaluator Evaluator(params CollectionDefinition[] extra)
     {
         var subjects = InventoryComputers.Select(c => new RuleSubject
@@ -55,7 +69,7 @@ internal sealed partial class FakeServer
             Computer = new ComputerRecord { Name = c.Name, Online = c.Online, LastScan = c.LastScan, ScanStatus = c.ScanStatus, Added = c.Added, Facts = c.Facts },
             Software = Reports.TryGetValue(c.Name, out var r) ? [.. r.Software.Select(s => new InstalledProgram(s.Name, s.Version, s.Publisher, s.User))] : [],
         }).ToList();
-        var all = BuiltInCollections.Create([new VersionCheckedPackage("Chrome", ["Google Chrome"], "131.0")])
+        var all = BuiltInCollections.Create([Chrome])
             .Concat(SavedCollections.Where(s => !extra.Any(e => e.Id == s.Id))).Concat(extra).ToList();
         return new CollectionEvaluator(subjects, all, DateTimeOffset.Now);
     }
@@ -68,11 +82,11 @@ internal sealed partial class FakeServer
     {
         if (collection is null)
         {
-            return Reply(InventoryComputers.OrderBy(c => c.Name).ToList());
+            return Reply(InventoryComputers.Select(WithOutdated).OrderBy(c => c.Name).ToList());
         }
         var e = Evaluator();
         var members = e.Members(e.Find(collection)!.Id);
-        return Reply(InventoryComputers.Where(c => members.Contains(c.Name)).OrderBy(c => c.Name).ToList());
+        return Reply(InventoryComputers.Where(c => members.Contains(c.Name)).Select(WithOutdated).OrderBy(c => c.Name).ToList());
     }
 
     public Task<ComputerDetailView> GetComputerAsync(string name, CancellationToken ct = default)
@@ -81,8 +95,9 @@ internal sealed partial class FakeServer
             ?? throw new ServerException($"{name} isn't in the inventory.", 404);
         var e = Evaluator();
         var inside = e.Collections.Where(x => x.Kind != CollectionKinds.Folder && e.Members(x.Id).Contains(c.Name)).Select(x => x.Name).ToList();
-        return Reply(new ComputerDetailView(c, Reports.GetValueOrDefault(c.Name),
-            [.. InventoryChanges.Where(x => x.Computer.Equals(name, StringComparison.OrdinalIgnoreCase))], inside));
+        return Reply(new ComputerDetailView(WithOutdated(c), Reports.GetValueOrDefault(c.Name),
+            [.. InventoryChanges.Where(x => x.Computer.Equals(name, StringComparison.OrdinalIgnoreCase))], inside,
+            [.. OutdatedOn(c.Name).Select(o => new OutdatedView(o.Program, o.Installed, o.User, o.Package, o.PackageVersion))]));
     }
 
     public Task<AddComputersResult> AddComputersAsync(AddComputersRequest request, CancellationToken ct = default)
@@ -208,7 +223,9 @@ internal sealed partial class FakeServer
         .SelectMany(r => r.Value.Software.Select(s => (Computer: r.Key, s)))
         .Where(x => search is null || x.s.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
         .GroupBy(x => x.s.Name)
-        .Select(g => new SoftwareView(g.Key, g.First().s.Publisher, g.Select(x => x.Computer).Distinct().Count(), [.. g.Select(x => x.s.Version ?? string.Empty).Distinct()]))
+        .Select(g => new SoftwareView(g.Key, g.First().s.Publisher, g.Select(x => x.Computer).Distinct().Count(), [.. g.Select(x => x.s.Version ?? string.Empty).Distinct()],
+            OutdatedSoftware.PackageFor(g.Key, [Chrome])?.Package, OutdatedSoftware.PackageFor(g.Key, [Chrome])?.Version,
+            g.Count(x => OutdatedSoftware.Find([new InstalledProgram(x.s.Name, x.s.Version, null, null)], [Chrome]).Count > 0)))
         .ToList());
 
     public Task<List<SoftwareInstallView>> GetSoftwareInstallsAsync(string name, string? version = null, CancellationToken ct = default) => Reply(Reports
@@ -228,4 +245,5 @@ internal sealed partial class FakeServer
     }
 
     public Task<SyncResult> SyncActiveDirectoryAsync(CancellationToken ct = default) => Reply(new SyncResult(["AD-1"], [], []));
+
 }

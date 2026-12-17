@@ -31,6 +31,8 @@ internal static class InventoryCommands
                 return await Collections(client, ct).ConfigureAwait(false);
             case "software":
                 return await Software(client, string.Join(' ', cl.PositionalsFrom(2)), ct).ConfigureAwait(false);
+            case "updates":
+                return await Updates(client, ct).ConfigureAwait(false);
             case "changes":
                 return await Changes(client, cl.Positional(2), cl.Option("days"), ct).ConfigureAwait(false);
             case "sync":
@@ -241,6 +243,21 @@ internal static class InventoryCommands
                 s.Name, s.Publisher ?? string.Empty, s.Computers.ToString(CultureInfo.CurrentCulture),
                 string.Join(", ", s.Versions.Take(4)) + (s.Versions.Count > 4 ? $" (+{s.Versions.Count - 4})" : string.Empty),
             }));
+        return 0;
+    }
+
+    private static async Task<int> Updates(ServerClient client, CancellationToken ct)
+    {
+        var list = await client.GetUpdatesNeededAsync(ct).ConfigureAwait(false);
+        if (list.Count == 0)
+        {
+            Console.WriteLine("Everything your packages cover is up to date.");
+            return 0;
+        }
+        Output.Table(["Package", "To version", "Computers", "Updates"],
+            list.Select(u => new[] { u.Package, u.PackageVersion, u.Computers.Count.ToString(CultureInfo.CurrentCulture), string.Join(", ", u.Programs) }));
+        Console.WriteLine();
+        Console.WriteLine("To update one: opendeploy deploy \"<package>\" --collection \"<package>\" --server");
         return 0;
     }
 

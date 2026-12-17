@@ -9,6 +9,7 @@ namespace OpenDeploy.Presentation;
 public enum InventoryTab
 {
     Computers,
+    Updates,
     Software,
     Changes,
 }
@@ -41,6 +42,8 @@ public sealed class InventoryViewModel : ObservableObject
     private string _changeFilter = string.Empty;
     private List<ChangeRow> _allChanges = [];
     private int _softwareVersion;
+    private InventorySettings? _settings;
+    private UpdateNeededView? _selectedUpdate;
 
     public InventoryViewModel(Session session, Func<DeploySelection?, IReadOnlyList<string>?, Task> deploy)
     {
@@ -78,7 +81,13 @@ public sealed class InventoryViewModel : ObservableObject
             () => Connected() && _selectedCollection is { IsFolder: false });
         DeleteCollectionCommand = new AsyncCommand(DeleteCollectionAsync, () => Connected() && _selectedCollection is { IsBuiltIn: false });
         DeployToCollectionCommand = new AsyncCommand(DeployToCollectionAsync, () => Connected() && Computers.Count > 0 && _selectedCollection is not null);
-        SettingsCommand = new AsyncCommand(SettingsAsync, Connected);
+        SettingsCommand = new AsyncCommand(() => SettingsAsync(0), Connected);
+        SetUpDirectoryCommand = new AsyncCommand(() => SettingsAsync(InventorySettingsViewModel.ActiveDirectoryTab), Connected);
+        UpdateComputerCommand = new AsyncCommand(UpdateComputerAsync, () => Connected() && _detail is { Outdated.Count: > 0 });
+        UpdatePackageCommand = new AsyncCommand(() => DeployUpdateAsync(_selectedUpdate!), () => Connected() && _selectedUpdate is not null);
+        UpdateEverythingCommand = new AsyncCommand(UpdateEverythingAsync, () => Connected() && UpdatesNeeded.Count > 0);
+        UpdateSoftwareCommand = new AsyncCommand(UpdateSoftwareAsync, () => Connected() && _selectedSoftware is { Package: not null, Outdated: > 0 });
+        RefreshUpdatesCommand = new AsyncCommand(LoadUpdatesAsync, Connected);
 
         SearchSoftwareCommand = new AsyncCommand(() => LoadSoftwareAsync(), Connected);
         CollectionFromSoftwareCommand = new AsyncCommand(() => EditCollectionAsync(new CollectionDefinition
@@ -116,6 +125,23 @@ public sealed class InventoryViewModel : ObservableObject
     public AsyncCommand DeleteCollectionCommand { get; }
     public AsyncCommand DeployToCollectionCommand { get; }
     public AsyncCommand SettingsCommand { get; }
+
+    /// <summary>Opens the settings at Active Directory, to add new computers from OUs and groups automatically.</summary>
+    public AsyncCommand SetUpDirectoryCommand { get; }
+
+    /// <summary>Deploys the packages that update the selected computer's out-of-date programs to it.</summary>
+    public AsyncCommand UpdateComputerCommand { get; }
+
+    /// <summary>Deploys the selected package (Updates tab) to every computer with an older version.</summary>
+    public AsyncCommand UpdatePackageCommand { get; }
+
+    /// <summary>Starts a deployment of each package to the computers it would update.</summary>
+    public AsyncCommand UpdateEverythingCommand { get; }
+
+    /// <summary>Deploys the selected program's package (Software tab) to the computers with an older version.</summary>
+    public AsyncCommand UpdateSoftwareCommand { get; }
+
+    public AsyncCommand RefreshUpdatesCommand { get; }
     public AsyncCommand SearchSoftwareCommand { get; }
     public AsyncCommand CollectionFromSoftwareCommand { get; }
     public AsyncCommand ShowSoftwareComputerCommand { get; }
@@ -133,6 +159,10 @@ public sealed class InventoryViewModel : ObservableObject
                 if (value == InventoryTab.Software && Software.Count == 0)
                 {
                     _ = _session.RunAsync("Loading programs", () => LoadSoftwareAsync());
+                }
+                else if (value == InventoryTab.Updates)
+                {
+                    _ = _session.RunAsync("Finding out-of-date software", LoadUpdatesAsync);
                 }
                 else if (value == InventoryTab.Changes)
                 {
@@ -165,6 +195,7 @@ public sealed class InventoryViewModel : ObservableObject
                 OnPropertyChanged(nameof(StatusText));
                 OnPropertyChanged(nameof(IsScanning));
                 OnPropertyChanged(nameof(CannotScan));
+                OnPropertyChanged(nameof(DirectoryText));
             }
         }
     }
@@ -197,6 +228,29 @@ public sealed class InventoryViewModel : ObservableObject
     }
 
     public bool IsEmpty => _status is { Computers: 0 };
+
+    /// <summary>Whether, and from where, new computers are added from Active Directory by themselves.</summary>
+    public string DirectoryText
+    {
+        get
+        {
+            if (_settings is null)
+            {
+                return string.Empty;
+            }
+            if (_settings.ActiveDirectory.Count == 0)
+            {
+                return "New computers aren't added from Active Directory automatically.";
+            }
+            var where = _settings.ActiveDirectory.Count == 1 ? _settings.ActiveDirectory[0].Describe() : $"{_settings.ActiveDirectory.Count} places";
+            var when = _settings.SyncEveryHours > 0 ? $" every {Format.Count(_settings.SyncEveryHours, "hour")}" : " when you ask";
+            var last = _status?.LastSync is { } t ? $" (last looked {Format.When(t)})" : string.Empty;
+            var problem = _status?.SyncProblem is { } p ? $" Problem: {p}" : string.Empty;
+            return $"New computers are added from {where} in Active Directory{when}{last}.{problem}";
+        }
+    }
+
+    public string DirectoryButtonText => _settings is { ActiveDirectory.Count: > 0 } ? "Change..." : "Set up...";
 
     // ---- Collections ----
 
@@ -307,6 +361,8 @@ public sealed class InventoryViewModel : ObservableObject
                 OnPropertyChanged(nameof(ComputerChanges));
                 OnPropertyChanged(nameof(MemberOf));
                 OnPropertyChanged(nameof(DetailCounts));
+                OnPropertyChanged(nameof(HasUpdates));
+                OnPropertyChanged(nameof(UpdatesText));
             }
         }
     }
@@ -346,6 +402,14 @@ public sealed class InventoryViewModel : ObservableObject
         set => Set(ref _notes, value);
     }
 
+    /// <summary>Programs on the selected computer that a package would update.</summary>
+    public bool HasUpdates => _detail is { Outdated.Count: > 0 };
+
+    public string UpdatesText => _detail?.Outdated is { Count: > 0 } o
+        ? (o.Count == 1 ? "1 program is out of date: " : $"{o.Count} programs are out of date: ") +
+          string.Join(", ", o.Select(x => $"{x.Program} {x.Installed} (package has {x.PackageVersion})"))
+        : string.Empty;
+
     public string MemberOf => _detail is { Collections.Count: > 0 } d ? "In: " + string.Join(", ", d.Collections) : string.Empty;
 
     public IReadOnlyList<DetailSection> Summary => _detail is null ? [] : BuildSummary(_detail);
@@ -368,7 +432,10 @@ public sealed class InventoryViewModel : ObservableObject
             .Where(s => _softwareFilter.Length == 0 || s.Name.Contains(_softwareFilter, StringComparison.OrdinalIgnoreCase) ||
                         (s.Publisher ?? string.Empty).Contains(_softwareFilter, StringComparison.OrdinalIgnoreCase))
             .Select(s => new SoftwareRow(s.Name, s.Version ?? string.Empty, s.Publisher ?? string.Empty, s.User ?? "Everyone",
-                s.InstallDate ?? string.Empty, s.Architecture ?? string.Empty))]
+                s.InstallDate ?? string.Empty, s.Architecture ?? string.Empty,
+                _detail.Outdated?.FirstOrDefault(o => o.Program == s.Name && o.Installed == s.Version && o.User == s.User) is { } o
+                    ? $"Update to {o.PackageVersion} ({o.Package})"
+                    : string.Empty))]
         : [];
 
     public IReadOnlyList<HotfixRow> Hotfixes => _detail?.Report is { } r
@@ -428,6 +495,7 @@ public sealed class InventoryViewModel : ObservableObject
             {
                 Installs.Clear();
                 OnPropertyChanged(nameof(InstallsTitle));
+                OnPropertyChanged(nameof(UpdateSoftwareText));
                 if (value is not null)
                 {
                     _ = _session.RunQuietlyAsync(async () =>
@@ -453,6 +521,37 @@ public sealed class InventoryViewModel : ObservableObject
     public string InstallsTitle => _selectedSoftware is { } s ? $"Computers with {s.Name}" : "Select a program to see which computers have it.";
 
     public string SoftwareCountText { get; private set; } = string.Empty;
+
+    public string UpdateSoftwareText => _selectedSoftware is { Package: { } p, Outdated: > 0 } s
+        ? $"Update {Format.Count(s.Outdated, "computer")} with {p}"
+        : "Update...";
+
+    // ---- Out-of-date software ----
+
+    public ObservableCollection<UpdateNeededView> UpdatesNeeded { get; } = [];
+
+    public UpdateNeededView? SelectedUpdate
+    {
+        get => _selectedUpdate;
+        set
+        {
+            if (Set(ref _selectedUpdate, value))
+            {
+                OnPropertyChanged(nameof(UpdateComputers));
+                OnPropertyChanged(nameof(UpdateTitle));
+            }
+        }
+    }
+
+    public IReadOnlyList<OutdatedComputerView> UpdateComputers => _selectedUpdate?.Computers ?? [];
+
+    public string UpdateTitle => _selectedUpdate is { } u
+        ? $"{Format.Count(u.Computers.Count, "computer")} with {string.Join(" or ", u.Programs)} older than {u.PackageVersion}"
+        : "Select a package to see the computers it would update.";
+
+    public string UpdatesSummary => UpdatesNeeded.Count == 0
+        ? "Everything your packages cover is up to date. Programs without a package that checks versions aren't counted."
+        : $"{Format.Count(UpdatesNeeded.Count, "package")} would update {Format.Count(UpdatesNeeded.SelectMany(u => u.Computers).Select(c => c.Computer).Distinct(StringComparer.OrdinalIgnoreCase).Count(), "computer")}.";
 
     // ---- Changes across the inventory ----
 
@@ -495,7 +594,10 @@ public sealed class InventoryViewModel : ObservableObject
     public async Task LoadAsync()
     {
         Status = await _session.Server.GetInventoryStatusAsync().ConfigureAwait(true);
+        _settings = await _session.Server.GetInventorySettingsAsync().ConfigureAwait(true);
         OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(DirectoryText));
+        OnPropertyChanged(nameof(DirectoryButtonText));
         await LoadCollectionsAsync().ConfigureAwait(true);
         await LoadComputersAsync().ConfigureAwait(true);
         if (_selected is not null)
@@ -505,6 +607,10 @@ public sealed class InventoryViewModel : ObservableObject
         if (_tab == InventoryTab.Software)
         {
             await LoadSoftwareAsync().ConfigureAwait(true);
+        }
+        else if (_tab == InventoryTab.Updates)
+        {
+            await LoadUpdatesAsync().ConfigureAwait(true);
         }
         else if (_tab == InventoryTab.Changes)
         {
@@ -721,6 +827,81 @@ public sealed class InventoryViewModel : ObservableObject
         SelectedSoftware = selected is null ? null : Software.FirstOrDefault(s => s.Name == selected);
     }
 
+    private async Task LoadUpdatesAsync()
+    {
+        var list = await _session.Server.GetUpdatesNeededAsync().ConfigureAwait(true);
+        var selected = _selectedUpdate?.Package;
+        UpdatesNeeded.Clear();
+        foreach (var u in list)
+        {
+            UpdatesNeeded.Add(u);
+        }
+        SelectedUpdate = UpdatesNeeded.FirstOrDefault(u => u.Package == selected) ?? UpdatesNeeded.FirstOrDefault();
+        OnPropertyChanged(nameof(UpdatesSummary));
+        OnPropertyChanged(nameof(UpdateComputers));
+        OnPropertyChanged(nameof(UpdateTitle));
+    }
+
+    private Task DeployUpdateAsync(UpdateNeededView update) =>
+        _deploy(new DeploySelection([update.Package]), [.. update.Computers.Select(c => c.Computer)]);
+
+    private Task UpdateComputerAsync()
+    {
+        var packages = _detail!.Outdated!.Select(o => o.Package).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return _deploy(new DeploySelection(packages), [_detail.Computer.Name]);
+    }
+
+    private async Task UpdateSoftwareAsync()
+    {
+        var program = _selectedSoftware!;
+        List<SoftwareInstallView>? installs = null;
+        if (!await _session.RunAsync("Finding the computers", async () => installs = await _session.Server.GetSoftwareInstallsAsync(program.Name).ConfigureAwait(true)).ConfigureAwait(true))
+        {
+            return;
+        }
+        var computers = installs!
+            .Where(i => !string.IsNullOrWhiteSpace(i.Version) && Core.Common.VersionComparer.Instance.Compare(i.Version, program.PackageVersion) < 0)
+            .Select(i => i.Computer)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (computers.Count > 0)
+        {
+            await _deploy(new DeploySelection([program.Package!]), computers).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>One deployment per package, each to the computers it would update. Asks first.</summary>
+    private async Task UpdateEverythingAsync()
+    {
+        var updates = UpdatesNeeded.ToList();
+        var computers = updates.SelectMany(u => u.Computers).Select(c => c.Computer).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        if (!_session.Ui.Confirm(
+                $"Deploy {Format.Count(updates.Count, "package")} to the {Format.Count(computers, "computer")} with older versions?\n\n" +
+                string.Join("\n", updates.Select(u => $"• {u.Package} {u.PackageVersion} to {Format.Count(u.Computers.Count, "computer")}")) +
+                "\n\nEach package is a deployment of its own, with the usual settings. Computers that are off show as Offline.",
+                "Update everything"))
+        {
+            return;
+        }
+        var started = 0;
+        await _session.RunAsync("Starting deployments", async () =>
+        {
+            foreach (var u in updates)
+            {
+                await _session.Server.StartDeploymentAsync(new DeploymentRequest(u.Package, new TargetQuery([.. u.Computers.Select(c => c.Computer)]))).ConfigureAwait(true);
+                started++;
+            }
+        }).ConfigureAwait(true);
+        if (started > 0)
+        {
+            _session.StatusText = $"Started {Format.Count(started, "deployment")}. Follow them on the Deployments screen; computers are rescanned when they finish.";
+            DeploymentsStarted?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Raised after Update everything starts deployments, so the main window can show them.</summary>
+    public event EventHandler? DeploymentsStarted;
+
     private async Task LoadChangesAsync()
     {
         var list = await _session.Server.GetChangesAsync(null, _changeDays).ConfigureAwait(true);
@@ -935,14 +1116,14 @@ public sealed class InventoryViewModel : ObservableObject
             : _deploy(null, names);
     }
 
-    private async Task SettingsAsync()
+    private async Task SettingsAsync(int tab)
     {
         InventorySettings? settings = null;
         if (!await _session.RunAsync("Loading settings", async () => settings = await _session.Server.GetInventorySettingsAsync().ConfigureAwait(true)).ConfigureAwait(true))
         {
             return;
         }
-        var dialog = new InventorySettingsViewModel(_session, settings!);
+        var dialog = new InventorySettingsViewModel(_session, settings!) { SelectedTab = tab };
         if (_session.Ui.ShowDialog(dialog))
         {
             await _session.RunAsync("Loading the inventory", LoadAsync).ConfigureAwait(true);
@@ -1079,7 +1260,7 @@ public sealed class InventoryViewModel : ObservableObject
     }
 }
 
-public sealed record SoftwareRow(string Name, string Version, string Publisher, string For, string Installed, string Architecture);
+public sealed record SoftwareRow(string Name, string Version, string Publisher, string For, string Installed, string Architecture, string Update);
 
 public sealed record HotfixRow(string Id, string Description, string Installed);
 

@@ -148,8 +148,67 @@ public sealed partial class InventoryService : BackgroundService
 
     public string? ActivityOf(string computer) => _activity.GetValueOrDefault(computer);
 
-    public ComputerView View(ComputerRecord c) => new(c.Name, c.Online, c.LastSeen, c.LastScan, c.LastAttempt, c.ScanStatus, c.ScanMessage,
-        ActivityOf(c.Name), c.Source, c.Added, c.Notes, c.Facts);
+    public ComputerView View(ComputerRecord c, int outdated = 0) => new(c.Name, c.Online, c.LastSeen, c.LastScan, c.LastAttempt, c.ScanStatus, c.ScanMessage,
+        ActivityOf(c.Name), c.Source, c.Added, c.Notes, c.Facts, outdated);
+
+    /// <summary>Packages that say which program and version they install (so know which computers they'd update).</summary>
+    public IReadOnlyList<VersionCheckedPackage> VersionCheckedPackages() => BuiltInCollections.VersionChecked(_packages.List());
+
+    /// <summary>For each package, the computers with an older version of its program; most computers first.</summary>
+    public IReadOnlyList<UpdateNeededView> UpdatesNeeded()
+    {
+        var packages = VersionCheckedPackages();
+        var byPackage = new Dictionary<string, List<OutdatedComputerView>>(StringComparer.OrdinalIgnoreCase);
+        var programs = new Dictionary<string, SortedSet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var subject in _db.Subjects())
+        {
+            foreach (var o in OutdatedSoftware.Find(subject.Software, packages))
+            {
+                if (!byPackage.TryGetValue(o.Package, out var list))
+                {
+                    list = [];
+                    byPackage[o.Package] = list;
+                    programs[o.Package] = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+                }
+                // A computer with the program for the machine and for a user counts once, at its oldest.
+                var existing = list.FindIndex(x => x.Computer.Equals(subject.Computer.Name, StringComparison.OrdinalIgnoreCase));
+                if (existing < 0)
+                {
+                    list.Add(new OutdatedComputerView(subject.Computer.Name, o.Program, o.Installed, subject.Computer.Online));
+                }
+                else if (Core.Common.VersionComparer.Instance.Compare(o.Installed, list[existing].Installed) < 0)
+                {
+                    list[existing] = list[existing] with { Program = o.Program, Installed = o.Installed };
+                }
+                programs[o.Package].Add(o.Program);
+            }
+        }
+        return [.. packages
+            .Where(p => byPackage.ContainsKey(p.Package))
+            .Select(p => new UpdateNeededView(p.Package, p.Version, [.. programs[p.Package]],
+                [.. byPackage[p.Package].OrderBy(c => c.Computer, StringComparer.OrdinalIgnoreCase)]))
+            .OrderByDescending(u => u.Computers.Count)
+            .ThenBy(u => u.Package, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>After a deployment, rescans the computers it worked on, so the inventory shows what's on them now.</summary>
+    public void AfterDeployment(DeploymentRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (_scanner is null)
+        {
+            return;
+        }
+        var known = _db.Computers().Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var done = record.Results
+            .Where(r => r.Status is RunStatus.Success or RunStatus.Warning && known.Contains(r.Computer))
+            .Select(r => r.Computer)
+            .ToList();
+        if (done.Count > 0)
+        {
+            Queue(done);
+        }
+    }
 
     /// <summary>Adds computers, and queues a scan of the new ones if asked.</summary>
     public AddComputersResult Add(IReadOnlyList<string> names, string source, bool scan)
@@ -199,7 +258,7 @@ public sealed partial class InventoryService : BackgroundService
     /// <summary>Works out collections from the inventory as it is now: OpenDeploy's own, and the ones people made.</summary>
     public CollectionEvaluator Evaluator(IEnumerable<CollectionDefinition>? extra = null)
     {
-        var builtIn = BuiltInCollections.Create(BuiltInCollections.VersionChecked(_packages.List()));
+        var builtIn = BuiltInCollections.Create(VersionCheckedPackages());
         var saved = _db.Collections();
         var all = builtIn.Concat(saved);
         if (extra is not null)

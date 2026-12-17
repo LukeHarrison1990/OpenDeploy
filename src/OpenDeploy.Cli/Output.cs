@@ -68,6 +68,7 @@ internal static class Output
                                              Send Wake-on-LAN to computers scanned before
           inventory collections              Collections and how many computers are in each
           inventory software [text]          Programs across all computers, and their versions
+          inventory updates                  Programs older than your packages, and which computers have them
           inventory changes [<computer>] [--days <n>]
                                              What was installed, removed or updated (default 7 days)
           inventory sync                     Add computers from Active Directory now (see the console's settings)
